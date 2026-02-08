@@ -5,7 +5,6 @@ import React from "react";
 
 const BusStopsOnBarView = ({busRouteVOs, serviceNo, busArrivingInfo}: BusServiceNoAndBusRouteVOs) => {
     console.log("busRouteVOs is ", busRouteVOs)
-    const styleStirng = 'text-red-800 text-sm ml-2'
     const indexToChose = busRouteVOs.findIndex((busRouteVO: BusRouteVO) => {
         return busRouteVO.busStopVO.busStopCode === busArrivingInfo.toArriveBusStopCode
     });
@@ -19,7 +18,7 @@ const BusStopsOnBarView = ({busRouteVOs, serviceNo, busArrivingInfo}: BusService
             <View className={'w-full h-16 ml-3.5'} key={index}>
                 <TouchableOpacity className={'flex-row items-center'}>
                     <View className={'bg-blue-500 w-2 h-2 rounded-full'}/>
-                    {indexToChose ===index&&  <View className="w-20 h-12 bg-black flex items-center justify-center rounded mx-1">
+                    {indexToChose === index && <View className="w-20 h-12 bg-black flex items-center justify-center rounded mx-1">
                         <Text
                             className={`text-center text-white text-xl font-extrabold `}>{formatCountdown(260)}</Text>
 

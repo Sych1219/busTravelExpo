@@ -37,21 +37,19 @@ interface NearbyBusItemProps {
     busStopCode: string;
     service: Service;
     variant?: 'pinned' | 'default';
-    disableAutoRefresh?: boolean;
 }
 
 const NearbyBusItem = ({
-                           busStopCode, service, variant = 'default', disableAutoRefresh = false
+                           busStopCode, service, variant = 'default'
                        }: NearbyBusItemProps) => {
 
-    const [serviceInside, setServiceInside] = useState<Service>(service);
+    const serviceInside = service;
     const nextBus = serviceInside.nextBus;
     const nextBus2 = serviceInside.nextBus2 ?? null;
     const nextBus3 = serviceInside.nextBus3 ?? null;
     const serviceNo = serviceInside.serviceNo;
     const isWheelChairAccessible = nextBus?.feature === 'WAB'
-    const [isRefreshing, setIsRefreshing] = useState(false);
-    const [lastUpdated, setLastUpdated] = useState(new Date());
+    const isRefreshing = false;
     const [isDetailsOpen, setIsDetailsOpen] = useState(false);
     const [isSavingFavourite, setIsSavingFavourite] = useState(false);
 

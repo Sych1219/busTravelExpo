@@ -1,14 +1,9 @@
-import {View, Text} from "react-native";
-import {Leg} from "@components/search/BusRoutes";
+import {View} from "react-native";
 import {RouteProp, useRoute} from "@react-navigation/native";
 import {StackParamList} from "../../screens/SearchScreen";
 import MapView from "react-native-maps";
 import polyline from 'polyline';
 import LegView from "@components/search/LegView";
-
-interface RouteViewProps {
-    leg: Leg;
-}
 
 export interface LatLng {
     latitude: number;

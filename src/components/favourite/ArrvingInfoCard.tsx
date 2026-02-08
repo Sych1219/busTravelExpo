@@ -1,4 +1,4 @@
-import {ActivityIndicator, Text, TouchableOpacity, View} from "react-native";
+import {ActivityIndicator, Text, View} from "react-native";
 import {NextBus} from "@components/shared/NearbyBusItem";
 import {formatCountdown, getLoadColor} from "@utils/UtilsMethod";
 import React, {useEffect, useState} from "react";
@@ -20,7 +20,6 @@ const ArrvingInfoCard = ({
     const loadColor = getLoadColor(nextBus?.load)
     const loadColor2 = getLoadColor(nextBus2?.load)
     const loadColor3 = getLoadColor(nextBus3?.load)
-    const isWheelChairAccessible = nextBus.feature === 'WAB'
     const [countdown, setCountdown] = useState(nextBus.countDown);
     useEffect(() => {
         const timer = setInterval(() => {

@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from "react";
 import {SafeAreaView, Text} from "react-native";
-import NearbyBusItem, {NextBus} from "@components/shared/NearbyBusItem";
+import {NextBus} from "@components/shared/NearbyBusItem";
 import axios, {AxiosRequestConfig} from "axios";
 import {userFavoriteBusStopUrl} from "@utils/UrlsUtil";
 import FavouriteBusItem from "@components/favourite/FavouriteBusItem";

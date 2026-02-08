@@ -26,7 +26,7 @@ export interface BusSVGInfo {
 
 const TwoPointsWithCurve = ({busRouteVOs}: BusServiceNoAndBusRouteVOs) => {
 
-    const [busPosition, setBusPostion] = useState(new Animated.Value(0));
+    const [busPosition] = useState(new Animated.Value(0));
 
     // Get the screen width
     const screenWidth = Dimensions.get('window').width;
@@ -53,7 +53,6 @@ const TwoPointsWithCurve = ({busRouteVOs}: BusServiceNoAndBusRouteVOs) => {
     console.log("startPoint", startPoint)
 
     const busRouteVOs1 = [startPoint, ...busRouteVOs];
-    const length = busRouteVOs1.length;
     const busSVGInfos: BusSVGInfo[] = busRouteVOs1.map((busRouteVO, index) => {
         const isOnLeft = index % 2 == 0;
         const cx = isOnLeft ? leftX : rightX;
@@ -80,7 +79,7 @@ const TwoPointsWithCurve = ({busRouteVOs}: BusServiceNoAndBusRouteVOs) => {
     // console.log("busSVGInfos descriptions", descriptions)
 
     const busArrivingInfoSVGInfoMap: { [key: string]: BusSVGInfo } = {};
-    busSVGInfos.forEach((item, index) => {
+    busSVGInfos.forEach((item) => {
         console.log("item.toArriveBusStopCode", item.toArriveBusStopCode)
         if (item.toArriveBusStopCode == null) {
             busArrivingInfoSVGInfoMap['null'] = item;
@@ -95,7 +94,6 @@ const TwoPointsWithCurve = ({busRouteVOs}: BusServiceNoAndBusRouteVOs) => {
     const [busSVGInfo, setBusSVGInfo] = useState<BusSVGInfo>(busSVGInfos[0]);
 
     //2. api(busServiceUrl) to fetch data
-    let previousCountDown = Number.MAX_VALUE;
     let currentWorkingIndex = 0;
     // let toArrivalStop = busArrivingInfo.toArriveBusStopCode;
     // console.log("busArrivingInfo.serviceNo", busArrivingInfo.serviceNo)
@@ -135,7 +133,6 @@ const TwoPointsWithCurve = ({busRouteVOs}: BusServiceNoAndBusRouteVOs) => {
             }).start(() => {
                 // Animation has completed, reset the busPosition and restart the animation
                 currentWorkingIndex = currentWorkingIndex + 1;
-                previousCountDown = Number.MAX_VALUE;
                 if (currentWorkingIndex != busSVGInfos.length - 1) {
                     const toArrivalStop = busSVGInfos[currentWorkingIndex].toArriveBusStopCode;
                     //the to arrival stop also need to update

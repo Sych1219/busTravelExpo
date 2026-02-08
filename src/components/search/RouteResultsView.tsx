@@ -5,7 +5,7 @@ import {useLocation} from "@utils/CustomerHook";
 import {useEffect, useMemo, useState} from "react";
 import axios from "axios";
 import {busRoutesByStopNameUrl, routesUrl} from "@utils/UrlsUtil";
-import {Leg, Route, Step} from "@components/search/BusRoutes";
+import {Route, Step} from "@components/search/BusRoutes";
 import {formatDuration} from "@components/search/routeUtils";
 import MapView, {Marker, Polyline} from "react-native-maps";
 import polyline from "polyline";
@@ -182,11 +182,6 @@ const RouteResultsView = () => {
         </View>
     );
 
-    const getFirstWalkLabel = (leg: Leg) => {
-        const walk = leg.steps.find((s) => s.travelMode === 'walking');
-        return walk?.distance?.text ?? '0 m';
-    };
-
     const getStopsLabel = (stopsCount: number | null | undefined) => {
         if (stopsCount == null) return '';
         return `(${stopsCount} stop${stopsCount === 1 ? '' : 's'})`;
@@ -342,7 +337,6 @@ const RouteResultsView = () => {
                                         busStopCode={busStopCode}
                                         service={service}
                                         variant={isRecommended && transitIndex === 0 ? 'pinned' : 'default'}
-                                        disableAutoRefresh
                                     />
                                 );
                             })}

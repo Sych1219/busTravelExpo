@@ -59,7 +59,7 @@ const SearchView = () => {
                                     },
                                 }}
                                 placeholder="search here"
-                                onPress={(data, details) => {
+                                onPress={(data, _details) => {
                                     const placeId = data.place_id ?? "";
                                     const description = (data.description as string) ?? "Destination";
                                     if (placeId.length > 0) {

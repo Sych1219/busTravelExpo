@@ -1,6 +1,5 @@
 import SearchView from "@components/search/SearchView";
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
-import RouteView from "@components/search/RouteView";
 import {Leg} from "@components/search/BusRoutes";
 import RouteResultsView from "@components/search/RouteResultsView";
 

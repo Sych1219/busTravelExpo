@@ -1,10 +1,6 @@
 import {View} from "react-native";
 import type {Service} from "@components/shared/NearbyBusItem";
 
-interface BusRoutesProps {
-    destinationPlaceId: string;
-}
-
 export interface Step {
     distance: TextValue
     duration: TextValue
@@ -60,94 +56,7 @@ export interface StartEndStopServiceNo {
     startEndStops: StartEndStop[];
     serviceNo: string;
 }
-const mockLegs: Leg[] = [];
-// const mockLegs: Leg[] = [
-//     {
-//         distance: {text: "2.5 km", value: 2500},
-//         duration: {text: "15 mins", value: 900},
-//         startAddress: "123 Main St, City A",
-//         startLocation: {lat: 1.234567, lng: 2.345678},
-//         endAddress: "456 Elm St, City B",
-//         endLocation: {lat: 3.456789, lng: 4.567890},
-//         steps: [
-//             {
-//                 distance: {text: "1.2 km", value: 1200},
-//                 duration: {text: "8 mins", value: 480},
-//                 departureStop: "Bus Stop A",
-//                 startLocation: {lat: 1.234567, lng: 2.345678},
-//                 arrivalStop: "Bus Stop B",
-//                 endLocation: {lat: 2.345678, lng: 3.456789},
-//                 numStops: 3,
-//                 busCode: "11",
-//                 travelMode: "transit",
-//                 polyline: {points: "abc123xyz"},
-//             },
-//             {
-//                 distance: {text: "1.3 km", value: 1300},
-//                 duration: {text: "7 mins", value: 420},
-//                 departureStop: "Bus Stop B",
-//                 startLocation: {lat: 2.345678, lng: 3.456789},
-//                 arrivalStop: "Bus Stop C",
-//                 endLocation: {lat: 3.456789, lng: 4.567890},
-//                 numStops: 2,
-//                 busCode: "12",
-//                 travelMode: "transit",
-//                 polyline: {points: "def456uvw"},
-//             },
-//         ],
-//     },
-//     {
-//         distance: {text: "2.5 km", value: 2500},
-//         duration: {text: "15 mins", value: 900},
-//         startAddress: "123 Main St, City A",
-//         startLocation: {lat: 1.234567, lng: 2.345678},
-//         endAddress: "456 Elm St, City B",
-//         endLocation: {lat: 3.456789, lng: 4.567890},
-//         steps: [
-//             {
-//                 distance: {text: "1.2 km", value: 1200},
-//                 duration: {text: "8 mins", value: 480},
-//                 departureStop: "Bus Stop A",
-//                 startLocation: {lat: 1.234567, lng: 2.345678},
-//                 arrivalStop: "Bus Stop B",
-//                 endLocation: {lat: 2.345678, lng: 3.456789},
-//                 numStops: 3,
-//                 busCode: "22",
-//                 travelMode: "transit",
-//                 polyline: {points: "abc123xyz"},
-//             },
-//             {
-//                 distance: {text: "1.3 km", value: 1300},
-//                 duration: {text: "7 mins", value: 420},
-//                 departureStop: "Bus Stop B",
-//                 startLocation: {lat: 2.345678, lng: 3.456789},
-//                 arrivalStop: "Bus Stop C",
-//                 endLocation: {lat: 3.456789, lng: 4.567890},
-//                 numStops: 2,
-//                 busCode: "221",
-//                 travelMode: "transit",
-//                 polyline: {points: "def456uvw"},
-//             },
-//         ],
-//     },
-//     // Add more mock legs here...
-// ];
-
-function mapLegToStartEndStopServiceNo(leg: Leg): StartEndStopServiceNo {
-    const startEndStops: StartEndStop[] = leg.steps.map((step) => {
-        return {
-            startStopName: step.departureStop ?? '',
-            endStopName: step.arrivalStop ?? '',
-        }
-    });
-    return {
-        startEndStops: startEndStops,
-        serviceNo: leg.steps[0]?.busCode ?? '',
-    }
-}
-
-
-const BusRoutes = ({destinationPlaceId}: BusRoutesProps) => {
+const BusRoutes = () => {
     // const {location, errorMsg} = useLocation();
     // const [legs, setLegs] = useState<Leg[]>(mockLegs);
     // const [startEndStopServiceNos, setStartEndStopServiceNos]

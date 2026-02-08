@@ -134,28 +134,10 @@ const ListWalkAndStopsView = () => {
         const busRouteVOs = response.data;
         return busRouteVOs;
     }
-    //"busStopCode": "65009",
-    const arrvingInfo: BusArrivingInfo = {
-        serviceNo: "34",
-        toArriveBusStopCode: "65221",
-        operator: "SBST",
-        nextBus: {
-            estimatedArrival: "2021-09-01T12:00:00+08:00",
-            load: "SEA",
-            feature: "WAB",
-            type: "SD",
-            countDown: 1,
-            originCode: "65221",
-            destinationCode: "65222",
-            latitude: "1.234567",
-            longitude: "2.345678",
-            visitNumber: "1",
-        }
-    };
-    const busVos = busServiceNoAndRouteVOs.flatMap((busServiceNoAndRouteVO, index) => {
+    const busVos = busServiceNoAndRouteVOs.flatMap((busServiceNoAndRouteVO) => {
         return busServiceNoAndRouteVO.busRouteVOs
     });
-    const busvos = busServiceNoAndRouteVOs.flatMap((busServiceNoAndRouteVO, index) => {
+    const busvos = busServiceNoAndRouteVOs.flatMap((busServiceNoAndRouteVO) => {
         return busServiceNoAndRouteVO.busRouteVOs
     });
     console.log("busvos is ", busvos)

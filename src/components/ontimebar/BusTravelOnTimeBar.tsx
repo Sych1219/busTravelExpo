@@ -1,34 +1,4 @@
-import {View, Text, SafeAreaView,StyleSheet} from "react-native";
-
-enum TravelManner {
-    BUS = "BUS",
-    MRT = "MRT",
-    WALK = "WALK",
-}
-
-interface ServiceProvider {
-    providerCompany: string;
-    url: string;
-}
-
-interface StopInfo {
-    stopName: string;
-    time: string;
-}
-
-interface StarPoint {
-    startTime: string;
-    startPlace: string;
-}
-
-interface BarInfo {
-    startPoint: StarPoint;
-    travelManner: TravelManner;
-    lineName: string; //busRouteName like 34, 858, MRT line name cycleLine, purpleLine
-    travelBriefDescription: string;
-    stopInfos: StopInfo[];
-    serviceProvider: ServiceProvider;
-}
+import {SafeAreaView, Text, View} from "react-native";
 
 export const BusTravelOnTimeBar = () => {
 
@@ -53,17 +23,3 @@ export const BusTravelOnTimeBar = () => {
 
 
 }
-const styles = StyleSheet.create({
-    container: {
-        flexDirection: 'row', // Arrange views horizontally
-        flex: 1, // Take up the full available space horizontally
-    },
-    view1: {
-        flex: 3, // View 1 occupies 30% of the available space
-        backgroundColor: 'gray', // Background color of View 1
-    },
-    view2: {
-        flex: 7, // View 2 occupies 70% of the available space
-        backgroundColor: 'blue', // Background color of View 2
-    },
-});

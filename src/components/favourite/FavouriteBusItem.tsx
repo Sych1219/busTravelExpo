@@ -1,8 +1,7 @@
-import {Image, Text, TouchableOpacity, View} from "react-native";
-import {useEffect, useState} from "react";
+import {Image, Text, View} from "react-native";
 import ArrvingInfoCard from "@components/favourite/ArrvingInfoCard";
 import Divider from "@components/search/Divider";
-import {getBusType, getLoadColor} from "@utils/UtilsMethod";
+import {getBusType} from "@utils/UtilsMethod";
 import type {NextBus} from "@components/shared/NearbyBusItem";
 
 export interface Service {
@@ -15,7 +14,6 @@ export interface Service {
 
 const FavouriteBusItem = ({
                               serviceNo,
-                              operator,
                               nextBus,
                               nextBus2,
                               nextBus3

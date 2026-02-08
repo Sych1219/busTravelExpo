@@ -4,7 +4,7 @@ import MapView, {LatLng, Marker} from 'react-native-maps';
 import MapViewDirections from 'react-native-maps-directions';
 import {GOOGLE_API_KEY} from "@utils/Keys";
 import {Client, DirectionsResponseData} from "@googlemaps/google-maps-services-js";
-import {TransitMode, TravelMode} from "@googlemaps/google-maps-services-js/src/common";
+import {TravelMode} from "@googlemaps/google-maps-services-js/src/common";
 
 interface TransitInfo {
     origin: string;

@@ -1,4 +1,4 @@
-import {Image, Modal, Text, TouchableOpacity, View} from "react-native";
+import {ActivityIndicator, Alert, Image, Modal, Pressable, Text, View} from 'react-native';
 import {useState} from "react";
 import axios from "axios";
 import Constants from "expo-constants";
@@ -89,7 +89,6 @@ const NearbyBusItem = ({
 
     const handleAddToFavourites = async () => {
         const deviceId = Constants.deviceId ?? 666;
-        console.log("deviceId, busStopCode, serviceNo", deviceId, busStopCode, serviceNo);
         try {
             setIsSavingFavourite(true);
             await axios.post(clickOnAddToFavoritesButtonUrl, null, {
@@ -99,9 +98,12 @@ const NearbyBusItem = ({
                     serviceNo,
                 },
             });
+            Alert.alert('Saved', `Service ${serviceNo} was added to favourites.`);
         } catch (error) {
-            setIsSavingFavourite(false);
             console.log('Failed to save favourite', error);
+            Alert.alert('Couldn’t save', 'Please try again.');
+        } finally {
+            setIsSavingFavourite(false);
         }
     };
 
@@ -149,23 +151,39 @@ const NearbyBusItem = ({
                     </Text>
 
                     <View className="mt-3 flex-row items-center space-x-2">
-                        <TouchableOpacity className="flex-1 rounded-full bg-slate-900 px-3 py-2">
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Notify for service ${serviceNo}`}
+                            className="flex-1 min-h-[44px] rounded-full bg-slate-900 px-3 py-2 items-center justify-center"
+                            onPress={() => Alert.alert('Coming soon', 'Notification reminders will be available soon.')}
+                            style={({pressed}) => ({opacity: pressed ? 0.85 : 1})}
+                        >
                             <Text className="text-center text-xs font-semibold text-white">Notify</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            className="flex-1 rounded-full bg-slate-100 px-3 py-2"
+                        </Pressable>
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Open details for service ${serviceNo}`}
+                            className="flex-1 min-h-[44px] rounded-full bg-slate-100 px-3 py-2 items-center justify-center"
                             onPress={() => setIsDetailsOpen(true)}
+                            style={({pressed}) => ({opacity: pressed ? 0.85 : 1})}
                         >
                             <Text className="text-center text-xs font-semibold text-slate-700">Details</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            className="flex-1 items-center rounded-full bg-amber-100 px-3 py-2"
+                        </Pressable>
+                        <Pressable
+                            accessibilityRole="button"
                             accessibilityLabel="Save to favourites"
+                            accessibilityState={{disabled: isSavingFavourite}}
+                            className="flex-1 min-h-[44px] items-center justify-center rounded-full bg-amber-100 px-3 py-2"
                             onPress={handleAddToFavourites}
                             disabled={isSavingFavourite}
+                            style={({pressed}) => ({opacity: pressed ? 0.85 : 1})}
                         >
-                            <MaterialIcons name="favorite-border" size={18} color="#92400e" />
-                        </TouchableOpacity>
+                            {isSavingFavourite ? (
+                                <ActivityIndicator size="small" color="#92400e" />
+                            ) : (
+                                <MaterialIcons name="favorite-border" size={18} color="#92400e" />
+                            )}
+                        </Pressable>
                     </View>
                 </View>
             </View>
@@ -175,9 +193,13 @@ const NearbyBusItem = ({
                     <View className="rounded-t-3xl bg-white px-5 pb-6 pt-4">
                         <View className="flex-row items-center justify-between">
                             <Text className="text-lg font-bold text-slate-900">Service {serviceNo}</Text>
-                            <TouchableOpacity onPress={() => setIsDetailsOpen(false)}>
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel="Close details"
+                                onPress={() => setIsDetailsOpen(false)}
+                            >
                                 <Text className="text-sm font-semibold text-slate-600">Close</Text>
-                            </TouchableOpacity>
+                            </Pressable>
                         </View>
                         <Text className="mt-2 text-sm text-slate-600">
                             Destination: {nextBus?.destinationCode ?? '--'}

@@ -1,17 +1,18 @@
-import {View, Text, ActivityIndicator, ScrollView} from "react-native";
-import {RouteProp, useRoute} from "@react-navigation/native";
-import {StackParamList} from "../../screens/SearchScreen";
-import {useLocation} from "@utils/CustomerHook";
-import {useEffect, useMemo, useState} from "react";
-import axios from "axios";
-import {busRoutesByStopNameUrl, routesUrl} from "@utils/UrlsUtil";
-import {Route, Step} from "@components/search/BusRoutes";
-import {formatDuration} from "@components/search/routeUtils";
-import MapView, {Marker, Polyline} from "react-native-maps";
-import polyline from "polyline";
-import PagerView from "react-native-pager-view";
-import {BusRouteVO} from "@components/search/ListWalkAndStopsView";
-import NearbyBusItem, {Service} from "@components/shared/NearbyBusItem";
+import {Linking, ScrollView, Text, View} from 'react-native';
+import {RouteProp, useRoute} from '@react-navigation/native';
+import {useEffect, useMemo, useState} from 'react';
+import axios from 'axios';
+import MapView, {Marker, Polyline} from 'react-native-maps';
+import polyline from 'polyline';
+import PagerView from 'react-native-pager-view';
+import {Route, Step} from '@components/search/BusRoutes';
+import {BusRouteVO} from '@components/search/ListWalkAndStopsView';
+import {formatDuration} from '@components/search/routeUtils';
+import NearbyBusItem, {Service} from '@components/shared/NearbyBusItem';
+import StateView from '@components/shared/StateView';
+import {useLocation} from '@utils/CustomerHook';
+import {busRoutesByStopNameUrl, routesUrl} from '@utils/UrlsUtil';
+import {StackParamList} from '../../screens/SearchScreen';
 
 type ScreenState = 'loading' | 'success' | 'empty' | 'error' | 'needs_location';
 type RouteResultsRouteProp = RouteProp<StackParamList, 'RouteResultsView'>;
@@ -25,6 +26,7 @@ type StopMarker = {
 };
 
 const decodeStepPolyline = (step: Step) => {
+    if (!step.polyline?.points) return [];
     const decoded = polyline.decode(step.polyline.points);
     return decoded.map(([latitude, longitude]) => ({latitude, longitude}));
 };
@@ -32,11 +34,12 @@ const decodeStepPolyline = (step: Step) => {
 const RouteResultsView = () => {
     const route = useRoute<RouteResultsRouteProp>();
     const {destinationPlaceId, destinationDescription} = route.params;
-    const {location, errorMsg} = useLocation();
+    const {location, errorMsg, isLocating, refreshLocation} = useLocation();
 
     const [state, setState] = useState<ScreenState>('loading');
     const [options, setOptions] = useState<Route[]>([]);
     const [activeIndex, setActiveIndex] = useState(0);
+    const [requestNonce, setRequestNonce] = useState(0);
 
     const activeRoute = options[activeIndex];
 
@@ -55,7 +58,9 @@ const RouteResultsView = () => {
         }
 
         if (!location) {
-            if (errorMsg) {
+            if (isLocating) {
+                setState('loading');
+            } else if (errorMsg) {
                 setState('needs_location');
             } else {
                 setState('loading');
@@ -86,7 +91,7 @@ const RouteResultsView = () => {
                 setOptions([]);
                 setState('error');
             });
-    }, [destinationPlaceId, location, errorMsg]);
+    }, [destinationPlaceId, location, errorMsg, isLocating, requestNonce]);
 
     useEffect(() => {
         setStopMarkers([]);
@@ -191,43 +196,58 @@ const RouteResultsView = () => {
         setSelectedStop(stop);
     };
 
+    const retryRouteFetch = () => {
+        setRequestNonce((prev) => prev + 1);
+    };
+
+    const openSettings = () => {
+        void Linking.openSettings();
+    };
+
     if (state === 'loading') {
         return (
-            <View className={'flex-1 items-center justify-center bg-slate-50'}>
-                <ActivityIndicator />
-                <Text className={'mt-3 text-sm text-slate-600'}>Finding routes…</Text>
-            </View>
+            <StateView
+                kind="loading"
+                title="Finding routes"
+                message="Getting options from your location to destination."
+            />
         );
     }
 
     if (state === 'needs_location') {
         return (
-            <View className={'flex-1 items-center justify-center bg-slate-50 px-6'}>
-                <Text className={'text-base font-bold text-slate-900'}>Location needed</Text>
-                <Text className={'mt-2 text-sm text-slate-600 text-center'}>
-                    Enable location permission to plan routes from your current position.
-                </Text>
-            </View>
+            <StateView
+                kind="permission"
+                title="Location needed"
+                message="Enable location permission to plan routes from your current position."
+                primaryAction={{
+                    label: 'Try again',
+                    onPress: () => void refreshLocation(),
+                    disabled: isLocating,
+                }}
+                secondaryAction={{label: 'Open settings', onPress: openSettings}}
+            />
         );
     }
 
     if (state === 'error') {
         return (
-            <View className={'flex-1 items-center justify-center bg-slate-50 px-6'}>
-                <Text className={'text-base font-bold text-slate-900'}>Couldn’t load routes</Text>
-                <Text className={'mt-2 text-sm text-slate-600 text-center'}>Please try again.</Text>
-            </View>
+            <StateView
+                kind="error"
+                title="Couldn’t load routes"
+                message="Please check your connection and retry."
+                primaryAction={{label: 'Retry', onPress: retryRouteFetch}}
+            />
         );
     }
 
     if (state === 'empty') {
         return (
-            <View className={'flex-1 items-center justify-center bg-slate-50 px-6'}>
-                <Text className={'text-base font-bold text-slate-900'}>No routes found</Text>
-                <Text className={'mt-2 text-sm text-slate-600 text-center'}>
-                    Try another destination or refine your search.
-                </Text>
-            </View>
+            <StateView
+                kind="empty"
+                title="No routes found"
+                message="Try another destination or refine your search."
+            />
         );
     }
 
@@ -235,54 +255,67 @@ const RouteResultsView = () => {
         <View className={'flex-1 bg-slate-50'}>
             <View style={{flex: 0.4}}>
                 {mapRegion && (
-                    <MapView style={{flex: 1}} initialRegion={mapRegion}>
-                        {stepPolylines.map((seg) => (
-                            <Polyline
-                                key={seg.key}
-                                coordinates={seg.coords}
-                                strokeWidth={5}
-                                strokeColor={seg.travelMode === 'walking' ? 'red' : 'green'}
-                                lineDashPattern={seg.travelMode === 'walking' ? [2, 5] : undefined}
-                            />
-                        ))}
-
-                        {activeRoute?.legs?.length ? (
-                            <>
-                                <Marker
-                                    coordinate={{
-                                        latitude: activeRoute.legs[0].startLocation.lat,
-                                        longitude: activeRoute.legs[0].startLocation.lng,
-                                    }}
-                                    title={'Start'}
-                                    pinColor={'#0f172a'}
+                    <View className="flex-1">
+                        <MapView style={{flex: 1}} initialRegion={mapRegion}>
+                            {stepPolylines.map((seg) => (
+                                <Polyline
+                                    key={seg.key}
+                                    coordinates={seg.coords}
+                                    strokeWidth={5}
+                                    strokeColor={seg.travelMode === 'walking' ? '#b76e00' : '#0b6bff'}
+                                    lineDashPattern={seg.travelMode === 'walking' ? [4, 6] : undefined}
                                 />
-                                <Marker
-                                    coordinate={{
-                                        latitude: activeRoute.legs[activeRoute.legs.length - 1].endLocation.lat,
-                                        longitude: activeRoute.legs[activeRoute.legs.length - 1].endLocation.lng,
-                                    }}
-                                    title={'Destination'}
-                                    pinColor={'#0f172a'}
-                                />
-                            </>
-                        ) : null}
+                            ))}
 
-                        {stopMarkers
-                            .filter((m) => Number.isFinite(m.latitude) && Number.isFinite(m.longitude) && (m.latitude !== 0 || m.longitude !== 0))
-                            .map((m) => {
-                                const isSelected = selectedStop?.busStopCode === m.busStopCode;
-                                return (
+                            {activeRoute?.legs?.length ? (
+                                <>
                                     <Marker
-                                        key={m.busStopCode}
-                                        coordinate={{latitude: m.latitude, longitude: m.longitude}}
-                                        title={m.description}
-                                        onPress={() => selectStop(m)}
-                                    >
-                                        <View className={`h-3 w-3 rounded-full ${isSelected ? 'bg-emerald-600' : 'bg-slate-900'}`} />
-                                    </Marker>
-                                );
-                            })}
-                    </MapView>
+                                        coordinate={{
+                                            latitude: activeRoute.legs[0].startLocation.lat,
+                                            longitude: activeRoute.legs[0].startLocation.lng,
+                                        }}
+                                        title={'Start'}
+                                        pinColor={'#0f172a'}
+                                    />
+                                    <Marker
+                                        coordinate={{
+                                            latitude: activeRoute.legs[activeRoute.legs.length - 1].endLocation.lat,
+                                            longitude: activeRoute.legs[activeRoute.legs.length - 1].endLocation.lng,
+                                        }}
+                                        title={'Destination'}
+                                        pinColor={'#0f172a'}
+                                    />
+                                </>
+                            ) : null}
+
+                            {stopMarkers
+                                .filter((m) => Number.isFinite(m.latitude) && Number.isFinite(m.longitude) && (m.latitude !== 0 || m.longitude !== 0))
+                                .map((m) => {
+                                    const isSelected = selectedStop?.busStopCode === m.busStopCode;
+                                    return (
+                                        <Marker
+                                            key={m.busStopCode}
+                                            coordinate={{latitude: m.latitude, longitude: m.longitude}}
+                                            title={m.description}
+                                            onPress={() => selectStop(m)}
+                                        >
+                                            <View className={`h-3 w-3 rounded-full ${isSelected ? 'bg-amber-600' : 'bg-slate-900'}`} />
+                                        </Marker>
+                                    );
+                                })}
+                        </MapView>
+
+                        <View className="absolute left-3 top-3 rounded-xl border border-slate-200 bg-white px-3 py-2">
+                            <View className="flex-row items-center">
+                                <View className="h-1.5 w-5 rounded-full bg-blue-600" />
+                                <Text className="ml-2 text-xs font-semibold text-slate-700">Bus</Text>
+                            </View>
+                            <View className="mt-1 flex-row items-center">
+                                <View className="h-1.5 w-5 rounded-full bg-amber-700" />
+                                <Text className="ml-2 text-xs font-semibold text-slate-700">Walk (dashed)</Text>
+                            </View>
+                        </View>
+                    </View>
                 )}
             </View>
 
@@ -298,11 +331,44 @@ const RouteResultsView = () => {
                     const durationSeconds = routeOption.totalDuration
                         ?? routeOption.legs?.reduce((sum, l) => sum + (l?.duration?.value ?? 0), 0)
                         ?? 0;
+                    const walkDurationSeconds = steps
+                        .filter((step) => step.travelMode === 'walking')
+                        .reduce((sum, step) => sum + (step.duration?.value ?? 0), 0);
                     const totalDurationLabel = formatDuration(durationSeconds).text;
+                    const walkDurationLabel = formatDuration(walkDurationSeconds).text;
                     const isRecommended = index === 0;
 
                     return (
                         <ScrollView key={index} className={'px-1 pb-4'}>
+                            <View className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
+                                <View className="flex-row items-center justify-between">
+                                    <Text className="text-xs font-semibold text-slate-700">OPTION {index + 1}</Text>
+                                    {isRecommended && (
+                                        <Text className="text-xs font-semibold text-amber-700">Recommended</Text>
+                                    )}
+                                </View>
+                                <View className="mt-3 flex-row items-center justify-between">
+                                    <View>
+                                        <Text className="text-xs text-slate-500">Total time</Text>
+                                        <Text className="text-base font-bold text-slate-900">{totalDurationLabel ?? '--'}</Text>
+                                    </View>
+                                    <View>
+                                        <Text className="text-xs text-slate-500">Bus legs</Text>
+                                        <Text className="text-base font-bold text-slate-900">{transitSteps.length}</Text>
+                                    </View>
+                                    <View>
+                                        <Text className="text-xs text-slate-500">Walk time</Text>
+                                        <Text className="text-base font-bold text-slate-900">{walkDurationLabel ?? '--'}</Text>
+                                    </View>
+                                </View>
+                            </View>
+
+                            {transitSteps.length > 0 && (
+                                <Text className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                    Upcoming services
+                                </Text>
+                            )}
+
                             {transitSteps.map((transitStep, transitIndex) => {
                                 const arrivalLabel = transitStep.arrivalStop || destinationDescription || 'Destination';
                                 const serviceFromStep = transitStep.serviceVO ?? null;
@@ -342,21 +408,14 @@ const RouteResultsView = () => {
                             })}
 
                             <View className={'mt-3 rounded-2xl border border-slate-200 bg-white px-4 py-3'}>
-                                <View className={'flex-row items-center justify-between'}>
-                                    <Text className={'text-xs font-semibold text-slate-700'}>OPTION {index + 1}</Text>
-                                    {isRecommended && (
-                                        <Text className={'text-xs font-semibold text-amber-600'}>⭐ Recommended</Text>
-                                    )}
-                                </View>
-
                                 <View className={'mt-3'}>
                                     {steps.map((step, stepIndex) => {
                                         const isWalk = step.travelMode === 'walking';
                                         const isTransit = step.travelMode === 'transit';
                                         const headline = isWalk
-                                            ? `🚶 Walk ${step.distance?.text ?? '--'}`
+                                            ? `Walk ${step.distance?.text ?? '--'}`
                                             : isTransit
-                                                ? `🚌 Bus ${step.busCode ?? '--'} ${getStopsLabel(step.numStops)}`
+                                                ? `Bus ${step.busCode ?? '--'} ${getStopsLabel(step.numStops)}`
                                                 : `${step.travelMode}`;
                                         const subtitle = isTransit
                                             ? `${step.departureStop ?? '--'} → ${step.arrivalStop ?? '--'}`

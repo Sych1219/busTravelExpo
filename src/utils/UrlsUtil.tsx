@@ -1,5 +1,6 @@
+import {API_BASE_URL} from '../api/config';
 
-export const baseUrl = 'http://localhost:8080';
+export const baseUrl = API_BASE_URL;
 export const busArrivingInfoUrl = `${baseUrl}/busStop/getBusArrivingInfo`;
 export const userFavoriteBusStopUrl = `${baseUrl}/user/getUserFavouriteBus`;
 

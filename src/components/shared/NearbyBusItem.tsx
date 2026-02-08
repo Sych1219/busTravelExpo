@@ -1,37 +1,9 @@
 import {ActivityIndicator, Alert, Image, Modal, Pressable, Text, View} from 'react-native';
 import {useState} from "react";
-import axios from "axios";
 import Constants from "expo-constants";
 import {MaterialIcons} from "@expo/vector-icons";
-import {clickOnAddToFavoritesButtonUrl} from "@utils/UrlsUtil";
-
-
-export interface Service {
-    serviceNo: string;
-    operator?: string;
-    nextBus: NextBus | null;
-    nextBus2?: NextBus | null;
-    nextBus3?: NextBus | null;
-}
-
-export interface NextBus {
-    countDown: number;
-    estimatedArrival?: string;
-    latitude?: string;
-    longitude?: string;
-    visitNumber?: string;
-    load?: string;
-    feature?: string;
-    type?: string;
-    originCode?: string;
-    destinationCode?: string;
-}
-
-export interface BusServiceParams {
-    busStopCode: string,
-    busCode: string,
-
-}
+import type {Service} from '@models/bus';
+import {addServiceToFavourites} from '../../api/busApi';
 
 interface NearbyBusItemProps {
     busStopCode: string;
@@ -91,12 +63,10 @@ const NearbyBusItem = ({
         const deviceId = Constants.deviceId ?? 666;
         try {
             setIsSavingFavourite(true);
-            await axios.post(clickOnAddToFavoritesButtonUrl, null, {
-                params: {
-                    deviceId,
-                    busStopCode,
-                    serviceNo,
-                },
+            await addServiceToFavourites({
+                deviceId,
+                busStopCode,
+                serviceNo,
             });
             Alert.alert('Saved', `Service ${serviceNo} was added to favourites.`);
         } catch (error) {

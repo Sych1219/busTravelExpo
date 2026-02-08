@@ -1,10 +1,10 @@
 import {ScrollView, Text, View} from "react-native";
-import {BusStopWithBusesInfoProps} from "../../screens/NearbyScreen";
 import NearbyBusItem from "@components/shared/NearbyBusItem";
+import type {BusStopWithBusesInfo} from '@models/bus';
 
 type FilterMode = 'all' | 'double';
 type ScrollWithBusItemsProps = {
-    busStopWithBusesInfo: BusStopWithBusesInfoProps;
+    busStopWithBusesInfo: BusStopWithBusesInfo;
     contentPaddingBottom?: number;
     filterMode?: FilterMode;
 }

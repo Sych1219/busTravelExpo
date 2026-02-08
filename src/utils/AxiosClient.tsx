@@ -1,5 +1,5 @@
 import axios, {AxiosRequestConfig, AxiosResponse} from 'axios';
-import {BusStopWithBusesInfoProps} from "../screens/NearbyScreen";
+import type {BusStopWithBusesInfo} from '@models/bus';
 
 const baseUrl = 'http://localhost:8080/busStop';
 const busArrivingInfoUrl = `${baseUrl}/getBusArrivingInfo`;
@@ -11,13 +11,13 @@ const busArrivingInfoUrl = `${baseUrl}/getBusArrivingInfo`;
     stopCount: number;
 }
 
-export async function fetchBusArrivingInfoData(params: BusArrivingRequestParams): Promise<BusStopWithBusesInfoProps[]> {
+export async function fetchBusArrivingInfoData(params: BusArrivingRequestParams): Promise<BusStopWithBusesInfo[]> {
     const config: AxiosRequestConfig = {
         params: params,
     };
     try {
-        const response: AxiosResponse<BusStopWithBusesInfoProps[]> =
-            await axios.get<BusStopWithBusesInfoProps[]>(busArrivingInfoUrl, config);
+        const response: AxiosResponse<BusStopWithBusesInfo[]> =
+            await axios.get<BusStopWithBusesInfo[]>(busArrivingInfoUrl, config);
 
         return response.data;
     } catch (error) {

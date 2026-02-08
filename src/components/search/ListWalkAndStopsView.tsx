@@ -1,12 +1,10 @@
-import {View} from "react-native";
-import {RouteProp, useRoute} from "@react-navigation/native";
-import {LatLng, Leg, TextValue} from "@components/search/BusRoutes";
-import {useEffect, useState} from "react";
-import axios from "axios";
-import {busRoutesByStopNameUrl} from "@utils/UrlsUtil";
-import {NextBus} from "@components/shared/NearbyBusItem";
-import TwoPointsWithCurve from "@components/search/TwoPointsWithCurve";
-
+import {View} from 'react-native';
+import {RouteProp, useRoute} from '@react-navigation/native';
+import type {NextBus} from '@models/bus';
+import type {BusRouteVO, Leg} from '@models/route';
+import {useEffect, useState} from 'react';
+import TwoPointsWithCurve from '@components/search/TwoPointsWithCurve';
+import {fetchBusRoutesByStopName} from '../../api/busApi';
 
 type ListWalkAndStopsParamList = {
     ListWalkAndStopsView: Leg;
@@ -21,146 +19,79 @@ interface StartAndEndStopInfo {
     serviceNo: string;
 }
 
-interface WalkInfo {
-    distance: TextValue
-    duration: TextValue
-    endLocation: LatLng
-}
-
-export type BusStopVO = {
-    distanceToUser: number;
-    busStopCode: string;
-    roadName: string;
-    description: string;
-    latitude: number;
-    longitude: number;
-}
-
-export interface BusRouteVO {
-    id: string;
-    serviceNo: string;
-    operator: string;
-    direction: number;
-    stopSequence: number;
-    busStopCode: string;
-    busStopVO: BusStopVO;
-    distance: number;
-    wdFirstBus: string;
-    wdLastBus: string;
-    satFirstBus: string;
-    satLastBus: string;
-    sunFirstBus: string;
-    sunLastBus: string;
-
-}
-
-export interface BusServiceNoAndBusRouteVOs {
+interface BusServiceNoAndBusRouteVOs {
     serviceNo?: string;
     busRouteVOs: BusRouteVO[];
     busArrivingInfo?: BusArrivingInfo;
 }
 
-//bus arrving info
-export interface BusArrivingInfo {
+interface BusArrivingInfo {
     serviceNo: string;
     toArriveBusStopCode: string;
     operator: string;
     nextBus: NextBus;
 }
 
-
 const ListWalkAndStopsView = () => {
     const route = useRoute<RouteViewProp>();
     const leg = route.params;
-    let walkInfos: WalkInfo[] = [];
-    let startAndEndStopInfos: StartAndEndStopInfo[] = [];
-    leg.steps.forEach((step) => {
-        if (step.travelMode === 'walking') {
-            const walkInfo: WalkInfo = {
-                distance: step.distance,
-                duration: step.duration,
-                endLocation: step.endLocation
-            }
-            walkInfos.push(walkInfo);
-        }
 
+    const startAndEndStopInfos: StartAndEndStopInfo[] = [];
+    leg.steps.forEach((step) => {
         if (step.travelMode === 'transit') {
-            const startAndEndStopInfo: StartAndEndStopInfo = {
+            startAndEndStopInfos.push({
                 departureStop: step.departureStop ?? '',
                 arrivalStop: step.arrivalStop ?? '',
                 numStops: step.numStops ?? 0,
-                serviceNo: step.busCode ?? ''
-            }
-            startAndEndStopInfos.push(startAndEndStopInfo);
+                serviceNo: step.busCode ?? '',
+            });
         }
     });
 
-    const [busServiceNoAndRouteVOs, setBusServiceNoAndRouteVOs]
-        = useState<BusServiceNoAndBusRouteVOs[]>([]);
+    const [busServiceNoAndRouteVOs, setBusServiceNoAndRouteVOs] = useState<BusServiceNoAndBusRouteVOs[]>([]);
 
-    //base on the start and end stop finfo s to fetch\\
     useEffect(() => {
-        fetchBusServiceNoWithStopRouteVOs(startAndEndStopInfos).then((newFetch) => {
-            busServiceNoAndRouteVOs.push(...newFetch)
-            setBusServiceNoAndRouteVOs(newFetch);
-        }).catch((error) => {
-            console.log("fetchBusServiceNoWithStopRouteVOs error:", error);
-        });
+        fetchBusServiceNoWithStopRouteVOs(startAndEndStopInfos)
+            .then((newFetch) => {
+                setBusServiceNoAndRouteVOs(newFetch);
+            })
+            .catch((error) => {
+                console.log('fetchBusServiceNoWithStopRouteVOs error:', error);
+            });
     }, []);
 
-
-    const fetchBusServiceNoWithStopRouteVOs = async (startAndEndStopInfos: StartAndEndStopInfo[]) => {
+    const fetchBusServiceNoWithStopRouteVOs = async (
+        startAndEndStops: StartAndEndStopInfo[]
+    ): Promise<BusServiceNoAndBusRouteVOs[]> => {
         const toReturn: BusServiceNoAndBusRouteVOs[] = [];
-        for (const startAndEndStopInfo of startAndEndStopInfos) {
+        for (const startAndEndStopInfo of startAndEndStops) {
             const busRouteVOs = await fetchBusStopRouteVOs(startAndEndStopInfo);
-            const busServiceNoAndBusRouteVOs: BusServiceNoAndBusRouteVOs = {
+            toReturn.push({
                 serviceNo: startAndEndStopInfo.serviceNo,
-                busRouteVOs: busRouteVOs,
-            }
-            toReturn.push(busServiceNoAndBusRouteVOs);
+                busRouteVOs,
+            });
         }
 
         return toReturn;
-    }
+    };
 
     const fetchBusStopRouteVOs = async (startAndEndStopInfo: StartAndEndStopInfo) => {
-        const response = await axios.get<BusRouteVO[]>(busRoutesByStopNameUrl, {
-            params: {
-                departureStop: `${startAndEndStopInfo.departureStop}`,
-                arrivalStop: `${startAndEndStopInfo.arrivalStop}`,
-                serviceNo: `${startAndEndStopInfo.serviceNo}`,
-            }
+        return fetchBusRoutesByStopName({
+            departureStop: startAndEndStopInfo.departureStop,
+            arrivalStop: startAndEndStopInfo.arrivalStop,
+            serviceNo: startAndEndStopInfo.serviceNo,
         });
-        const busRouteVOs = response.data;
-        return busRouteVOs;
-    }
+    };
+
     const busVos = busServiceNoAndRouteVOs.flatMap((busServiceNoAndRouteVO) => {
-        return busServiceNoAndRouteVO.busRouteVOs
+        return busServiceNoAndRouteVO.busRouteVOs;
     });
-    const busvos = busServiceNoAndRouteVOs.flatMap((busServiceNoAndRouteVO) => {
-        return busServiceNoAndRouteVO.busRouteVOs
-    });
-    console.log("busvos is ", busvos)
+
     return (
         <View className={'w-full h-full flex-col space-x-1'}>
-            {
-
-                busVos != null && busVos.length > 0
-                && <TwoPointsWithCurve busRouteVOs={busVos}/>
-                // busServiceNoAndRouteVOs/*.filter((_,index)=>index==0)*/
-                //     .map((busServiceNoAndRouteVO, index) => {
-                //         console.log("busServiceNoAndRouteVO is ", busServiceNoAndRouteVO)
-                //     return (
-                //         // <BusStopsOnBarView serviceNo={busServiceNoAndRouteVO.serviceNo}
-                //         //                    busRouteVOs={busServiceNoAndRouteVO.busRouteVOs}
-                //         //                    busArrivingInfo={arrvingInfo}/>
-                //         <TwoPointsWithCurve /*serviceNo={busServiceNoAndRouteVO.serviceNo}*/
-                //                             busRouteVOs={busServiceNoAndRouteVO.busRouteVOs}
-                //                             busArrivingInfo={arrvingInfo}/>
-                //     )
-                // })
-            }
-        </View>)
+            {busVos.length > 0 && <TwoPointsWithCurve busRouteVOs={busVos} />}
+        </View>
+    );
 };
 
 export default ListWalkAndStopsView;

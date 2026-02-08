@@ -1,5 +1,5 @@
 import {View} from "react-native";
-import type {Service} from "@components/shared/NearbyBusItem";
+import type {Service} from '@models/bus';
 
 export interface Step {
     distance: TextValue

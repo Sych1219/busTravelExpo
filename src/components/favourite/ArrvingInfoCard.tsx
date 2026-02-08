@@ -1,5 +1,5 @@
 import {ActivityIndicator, Text, View} from "react-native";
-import {NextBus} from "@components/shared/NearbyBusItem";
+import type {NextBus} from '@models/bus';
 import {formatCountdown, getLoadColor} from "@utils/UtilsMethod";
 import React, {useEffect, useState} from "react";
 

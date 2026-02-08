@@ -11,16 +11,15 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import React, {useEffect, useRef, useState} from 'react';
 import {Route, TabView} from 'react-native-tab-view';
-import axios from 'axios';
 import * as Location from 'expo-location';
 import {useNavigation} from '@react-navigation/native';
 import ScrollWithBusItems from '@components/nearby/ScrollWithBusItems';
 import StateView from '@components/shared/StateView';
 import {AppCard, AppChip} from '@components/ui';
+import type {BusStopWithBusesInfo} from '@models/bus';
 import {useThemeColors} from '../../design/useThemeColors';
-import {BusStopWithBusesInfoProps} from '../../screens/NearbyScreen';
+import {fetchNearbyStops as fetchNearbyStopsApi} from '../../api/busApi';
 import {createPerfTimer, trackEvent} from '@utils/analytics';
-import {busArrivingInfoUrl} from '@utils/UrlsUtil';
 
 // Define your initial state for the tab index and routes
 const initialLayout = {width: Dimensions.get('window').width};
@@ -28,7 +27,7 @@ type FilterMode = 'all' | 'double';
 type NearbyScreenState = 'loading' | 'success' | 'empty' | 'error' | 'needs_location';
 
 const NearbyTabView = () => {
-    const [busStops, setBusStops] = useState<BusStopWithBusesInfoProps[]>([]);
+    const [busStops, setBusStops] = useState<BusStopWithBusesInfo[]>([]);
     const [routes, setRoutes] = useState<Route[]>([]);
     const [index, setIndex] = useState(0);
     const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -40,7 +39,7 @@ const NearbyTabView = () => {
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
 
-    const fetchNearbyStops = async () => {
+    const loadNearbyStops = async () => {
         setScreenState('loading');
         fetchPerfStopRef.current = createPerfTimer('nearby_fetch_duration');
         try {
@@ -59,15 +58,11 @@ const NearbyTabView = () => {
             const latitude = coords.latitude;
             const longitude = coords.longitude;
 
-            const {data} = await axios.get<BusStopWithBusesInfoProps[]>(busArrivingInfoUrl, {
-                params: {
-                    longitude,
-                    latitude,
-                    stopCount: 3,
-                },
+            const nextBusStops = await fetchNearbyStopsApi({
+                longitude,
+                latitude,
+                stopCount: 3,
             });
-
-            const nextBusStops = data ?? [];
             setBusStops(nextBusStops);
             setRoutes(nextBusStops.map((busStop, routeIndex) => ({
                     key: routeIndex.toString(),
@@ -92,7 +87,7 @@ const NearbyTabView = () => {
 
     useEffect(() => {
         trackEvent('nearby_open');
-        void fetchNearbyStops();
+        void loadNearbyStops();
     }, []);
 
     useEffect(() => {
@@ -172,7 +167,7 @@ const NearbyTabView = () => {
                     label: 'Try again',
                     onPress: () => {
                         trackEvent('permission_retry_tap', {screen: 'nearby'});
-                        void fetchNearbyStops();
+                        void loadNearbyStops();
                     },
                 }}
                 secondaryAction={{
@@ -196,7 +191,7 @@ const NearbyTabView = () => {
                     label: 'Retry',
                     onPress: () => {
                         trackEvent('nearby_retry_tap');
-                        void fetchNearbyStops();
+                        void loadNearbyStops();
                     },
                 }}
             />
@@ -213,7 +208,7 @@ const NearbyTabView = () => {
                     label: 'Refresh',
                     onPress: () => {
                         trackEvent('nearby_refresh_tap');
-                        void fetchNearbyStops();
+                        void loadNearbyStops();
                     },
                 }}
                 secondaryAction={{
@@ -256,7 +251,7 @@ const NearbyTabView = () => {
                             accessibilityLabel="Refresh nearby bus arrivals"
                             onPress={() => {
                                 trackEvent('nearby_refresh_tap');
-                                void fetchNearbyStops();
+                                void loadNearbyStops();
                             }}
                         />
                     </View>

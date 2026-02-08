@@ -1,4 +1,4 @@
-import {TextValue} from "@components/search/BusRoutes";
+import type {TextValue} from '@models/route';
 
 export function formatDuration(seconds: number): TextValue {
     if (!Number.isFinite(seconds)) {
@@ -7,5 +7,4 @@ export function formatDuration(seconds: number): TextValue {
     const minutes = Math.round(seconds / 60);
     return {text: `${minutes} mins`, value: seconds};
 }
-
 

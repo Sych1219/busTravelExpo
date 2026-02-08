@@ -2,9 +2,9 @@ import {Image, Text, View} from "react-native";
 import ArrvingInfoCard from "@components/favourite/ArrvingInfoCard";
 import Divider from "@components/search/Divider";
 import {getBusType} from "@utils/UtilsMethod";
-import type {NextBus} from "@components/shared/NearbyBusItem";
+import type {NextBus} from '@models/bus';
 
-export interface Service {
+interface FavouriteBusItemProps {
     serviceNo: string;
     operator: string;
     nextBus: NextBus;
@@ -17,7 +17,7 @@ const FavouriteBusItem = ({
                               nextBus,
                               nextBus2,
                               nextBus3
-                          }: Service) => {
+                          }: FavouriteBusItemProps) => {
 
 
     const isWheelChairAccessible = nextBus.feature === 'WAB'

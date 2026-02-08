@@ -1,10 +1,9 @@
 import React, {useEffect, useState} from 'react';
 import {Animated, Dimensions, Image, Text as TextRN, View} from 'react-native';
 import Svg, {Circle, G, Line, Text} from 'react-native-svg';
-import {BusRouteVO, BusServiceNoAndBusRouteVOs} from "@components/search/ListWalkAndStopsView";
-import axios, {AxiosRequestConfig} from "axios";
-import {busServiceUrl} from "@utils/UrlsUtil";
-import {BusServiceParams, Service} from "@components/shared/NearbyBusItem";
+import type {BusServiceParams, Service} from '@models/bus';
+import type {BusRouteVO} from '@models/route';
+import {fetchBusService} from '../../api/busApi';
 import {formatCountdown} from "@utils/UtilsMethod";
 
 export interface BusSVGInfo {
@@ -24,7 +23,11 @@ export interface BusSVGInfo {
     toArriveBusStopCode: string | null;
 }
 
-const TwoPointsWithCurve = ({busRouteVOs}: BusServiceNoAndBusRouteVOs) => {
+type TwoPointsWithCurveProps = {
+    busRouteVOs: BusRouteVO[];
+};
+
+const TwoPointsWithCurve = ({busRouteVOs}: TwoPointsWithCurveProps) => {
 
     const [busPosition] = useState(new Animated.Value(0));
 
@@ -101,17 +104,15 @@ const TwoPointsWithCurve = ({busRouteVOs}: BusServiceNoAndBusRouteVOs) => {
         busStopCode: busRouteVOs1[0].busStopVO.busStopCode, // toArrivalStop,
         busCode: busRouteVOs1[0]?.serviceNo//busArrivingInfo.serviceNo//busArrivingInfo.serviceNo, busRouteVOs[1]?.serviceNo
     }
-    let busServiceUrlParameter: AxiosRequestConfig = {
-        params: params,
-    };
+    let busServiceRequestParams = params;
     // console.log("busSVGInfos length", busSVGInfos.length)
     // react hook for bus count down
     const [busCountDown, setBusCountDown] =
         useState<number>(0/*busArrivingInfo.nextBus.countDown*/);
-    let intervalIdToClear: NodeJS.Timeout = null;
+    let intervalIdToClear: ReturnType<typeof setInterval> | null = null;
     const animateBus = () => {
-        axios.get<Service>(busServiceUrl, busServiceUrlParameter).then((response) => {
-            const nextBus = response.data.nextBus;
+        fetchBusService(busServiceRequestParams).then((serviceResponse: Service) => {
+            const nextBus = serviceResponse.nextBus;
             setBusCountDown(nextBus?.countDown ?? 0);
             const intervalId = setInterval(() => {
                 setBusCountDown((prevCountDown) => {
@@ -143,9 +144,7 @@ const TwoPointsWithCurve = ({busRouteVOs}: BusServiceNoAndBusRouteVOs) => {
                         busStopCode: toArrivalStop,
                         busCode: busRouteVOs1[currentWorkingIndex].serviceNo,
                     }
-                    busServiceUrlParameter = {
-                        params: paramsNew,
-                    };
+                    busServiceRequestParams = paramsNew;
                     busPosition.setValue(0);
                     animateBus();
 

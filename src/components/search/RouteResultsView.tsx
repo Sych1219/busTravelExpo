@@ -1,20 +1,19 @@
 import {Linking, ScrollView, Text, View} from 'react-native';
 import {RouteProp, useRoute} from '@react-navigation/native';
 import {useEffect, useMemo, useRef, useState} from 'react';
-import axios from 'axios';
 import MapView, {Marker, Polyline} from 'react-native-maps';
 import polyline from 'polyline';
 import PagerView from 'react-native-pager-view';
-import {Route, Step} from '@components/search/BusRoutes';
-import {BusRouteVO} from '@components/search/ListWalkAndStopsView';
+import type {Service} from '@models/bus';
+import type {BusRouteVO, Route, Step} from '@models/route';
 import {formatDuration} from '@components/search/routeUtils';
-import NearbyBusItem, {Service} from '@components/shared/NearbyBusItem';
+import NearbyBusItem from '@components/shared/NearbyBusItem';
 import StateView from '@components/shared/StateView';
 import {AppCard} from '@components/ui';
 import {useThemeColors} from '../../design/useThemeColors';
+import {fetchBusRoutesByStopName, fetchRouteOptions} from '../../api/busApi';
 import {createPerfTimer, trackEvent} from '@utils/analytics';
 import {useLocation} from '@utils/CustomerHook';
-import {busRoutesByStopNameUrl, routesUrl} from '@utils/UrlsUtil';
 import {StackParamList} from '../../screens/SearchScreen';
 
 type ScreenState = 'loading' | 'success' | 'empty' | 'error' | 'needs_location';
@@ -86,10 +85,8 @@ const RouteResultsView = () => {
         const origin = `${location.latitude},${location.longitude}`;
         const destination = `place_id:${destinationPlaceId}`;
 
-        axios
-            .get<Route[]>(routesUrl, {params: {origin, destination}})
-            .then((response) => {
-                const routes = response.data ?? [];
+        fetchRouteOptions({origin, destination})
+            .then((routes) => {
                 setOptions(routes);
                 setActiveIndex(0);
                 setSelectedStop(null);
@@ -129,14 +126,11 @@ const RouteResultsView = () => {
                 const boardingMap: Record<string, string> = {};
                 for (const step of transitSteps) {
                     if (!step.departureStop || !step.arrivalStop || !step.busCode) continue;
-                    const response = await axios.get<BusRouteVO[]>(busRoutesByStopNameUrl, {
-                        params: {
-                            departureStop: step.departureStop,
-                            arrivalStop: step.arrivalStop,
-                            serviceNo: step.busCode,
-                        },
+                    const segment = await fetchBusRoutesByStopName({
+                        departureStop: step.departureStop,
+                        arrivalStop: step.arrivalStop,
+                        serviceNo: step.busCode,
                     });
-                    const segment = response.data ?? [];
                     allSegments.push(segment);
                     const boardingCode = segment[0]?.busStopCode;
                     if (boardingCode) {

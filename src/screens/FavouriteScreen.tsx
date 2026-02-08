@@ -1,36 +1,11 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {FlatList, RefreshControl, SafeAreaView, Text, View} from 'react-native';
-import axios, {AxiosRequestConfig} from 'axios';
 import FavouriteBusItem from '@components/favourite/FavouriteBusItem';
-import type {NextBus} from '@components/shared/NearbyBusItem';
+import type {FavouriteBus} from '@models/favourite';
 import StateView from '@components/shared/StateView';
 import {useThemeColors} from '../design/useThemeColors';
+import {fetchFavouriteBuses as fetchFavouriteBusesApi} from '../api/busApi';
 import {trackEvent} from '@utils/analytics';
-import {userFavoriteBusStopUrl} from '@utils/UrlsUtil';
-
-
-interface FavouriteBus {
-    busStop: BusStop;
-    busCode: string;
-    nextBus: NextBus;
-    nextBus2: NextBus;
-    nextBus3: NextBus;
-}
-
-interface BusStop {
-    distanceToUser: number;
-    busStopCode: string;
-    roadName: string;
-    description: string;
-    latitude: number;
-    longitude: number;
-}
-
-interface BusArrivingRequestParams {
-    longitude: number;
-    latitude: number;
-    deviceId: number;
-}
 
 type ScreenState = 'loading' | 'success' | 'empty' | 'error';
 
@@ -40,7 +15,7 @@ const FavouriteScreen = () => {
     const [isRefreshing, setIsRefreshing] = useState(false);
     const colors = useThemeColors();
 
-    const fetchFavouriteBuses = useCallback(async (isManualRefresh = false) => {
+    const loadFavouriteBuses = useCallback(async (isManualRefresh = false) => {
         if (isManualRefresh) {
             setIsRefreshing(true);
             trackEvent('favourite_refresh');
@@ -48,18 +23,14 @@ const FavouriteScreen = () => {
             setScreenState('loading');
         }
 
-        const params: BusArrivingRequestParams = {
+        const requestParams = {
             longitude: 103.9004605,
             latitude: 1.4037280,
             deviceId: 666,
         };
-        const config: AxiosRequestConfig = {
-            params,
-        };
 
         try {
-            const response = await axios.get<FavouriteBus[]>(userFavoriteBusStopUrl, config);
-            const nextBuses = response.data ?? [];
+            const nextBuses = await fetchFavouriteBusesApi(requestParams);
             setFavouriteBuses(nextBuses);
             setScreenState(nextBuses.length > 0 ? 'success' : 'empty');
             trackEvent('favourite_fetch_complete', {count: nextBuses.length});
@@ -74,8 +45,8 @@ const FavouriteScreen = () => {
 
     useEffect(() => {
         trackEvent('favourite_open');
-        void fetchFavouriteBuses();
-    }, [fetchFavouriteBuses]);
+        void loadFavouriteBuses();
+    }, [loadFavouriteBuses]);
 
     useEffect(() => {
         if (screenState === 'error') {
@@ -103,7 +74,7 @@ const FavouriteScreen = () => {
                     label: 'Retry',
                     onPress: () => {
                         trackEvent('favourite_retry_tap');
-                        void fetchFavouriteBuses();
+                        void loadFavouriteBuses();
                     },
                 }}
             />
@@ -120,7 +91,7 @@ const FavouriteScreen = () => {
                     label: 'Refresh',
                     onPress: () => {
                         trackEvent('favourite_refresh');
-                        void fetchFavouriteBuses();
+                        void loadFavouriteBuses();
                     },
                 }}
             />
@@ -144,7 +115,7 @@ const FavouriteScreen = () => {
                     <RefreshControl
                         refreshing={isRefreshing}
                         tintColor={colors.primary}
-                        onRefresh={() => void fetchFavouriteBuses(true)}
+                        onRefresh={() => void loadFavouriteBuses(true)}
                     />
                 }
                 renderItem={({item}) => (

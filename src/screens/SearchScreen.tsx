@@ -1,11 +1,9 @@
 import SearchView from "@components/search/SearchView";
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
-import {Leg} from "@components/search/BusRoutes";
 import RouteResultsView from "@components/search/RouteResultsView";
 
 export type StackParamList = {
     SearchView: undefined;
-    RouteView: Leg;
     RouteResultsView: { destinationPlaceId: string; destinationDescription?: string };
 };
 const SearchScreen = () => {

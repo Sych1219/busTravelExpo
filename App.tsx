@@ -13,7 +13,6 @@ type RootParamList = {
     NearbyScreen: undefined
     SearchScreen: undefined
     Screen3: { paramB: string; paramC: number }
-    BusTravelOnTimeBar: undefined
 
 }
 export default function App() {

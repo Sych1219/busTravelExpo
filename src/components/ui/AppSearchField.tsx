@@ -1,6 +1,6 @@
 import React, {PropsWithChildren} from 'react';
 import {Text, View} from 'react-native';
-import {useThemeColors} from '@design/useThemeColors';
+import {useThemeColors} from '../../design/useThemeColors';
 import AppCard from './AppCard';
 
 type AppSearchFieldProps = PropsWithChildren<{

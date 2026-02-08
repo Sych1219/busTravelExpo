@@ -17,7 +17,7 @@ import {useNavigation} from '@react-navigation/native';
 import ScrollWithBusItems from '@components/nearby/ScrollWithBusItems';
 import StateView from '@components/shared/StateView';
 import {AppCard, AppChip} from '@components/ui';
-import {useThemeColors} from '@design/useThemeColors';
+import {useThemeColors} from '../../design/useThemeColors';
 import {BusStopWithBusesInfoProps} from '../../screens/NearbyScreen';
 import {createPerfTimer, trackEvent} from '@utils/analytics';
 import {busArrivingInfoUrl} from '@utils/UrlsUtil';

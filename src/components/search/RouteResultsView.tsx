@@ -11,7 +11,7 @@ import {formatDuration} from '@components/search/routeUtils';
 import NearbyBusItem, {Service} from '@components/shared/NearbyBusItem';
 import StateView from '@components/shared/StateView';
 import {AppCard} from '@components/ui';
-import {useThemeColors} from '@design/useThemeColors';
+import {useThemeColors} from '../../design/useThemeColors';
 import {createPerfTimer, trackEvent} from '@utils/analytics';
 import {useLocation} from '@utils/CustomerHook';
 import {busRoutesByStopNameUrl, routesUrl} from '@utils/UrlsUtil';

@@ -1,7 +1,7 @@
 import React from 'react';
 import {ActivityIndicator, Text, View} from 'react-native';
 import {AppButton} from '@components/ui';
-import {useThemeColors} from '@design/useThemeColors';
+import {useThemeColors} from '../../design/useThemeColors';
 
 type Action = {
     label: string;

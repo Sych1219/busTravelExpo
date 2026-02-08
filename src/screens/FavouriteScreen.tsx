@@ -4,7 +4,7 @@ import axios, {AxiosRequestConfig} from 'axios';
 import FavouriteBusItem from '@components/favourite/FavouriteBusItem';
 import type {NextBus} from '@components/shared/NearbyBusItem';
 import StateView from '@components/shared/StateView';
-import {useThemeColors} from '@design/useThemeColors';
+import {useThemeColors} from '../design/useThemeColors';
 import {trackEvent} from '@utils/analytics';
 import {userFavoriteBusStopUrl} from '@utils/UrlsUtil';
 

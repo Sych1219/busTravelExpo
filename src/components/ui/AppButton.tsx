@@ -1,6 +1,6 @@
 import React from 'react';
 import {Pressable, StyleSheet, Text, ViewStyle} from 'react-native';
-import {useThemeColors} from '@design/useThemeColors';
+import {useThemeColors} from '../../design/useThemeColors';
 
 type Variant = 'primary' | 'secondary' | 'tonal' | 'text';
 

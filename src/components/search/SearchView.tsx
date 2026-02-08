@@ -4,7 +4,7 @@ import {useNavigation} from '@react-navigation/native';
 import {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {GooglePlacesAutocomplete, GooglePlacesAutocompleteRef} from 'react-native-google-places-autocomplete';
 import {AppCard, AppChip, AppSearchField} from '@components/ui';
-import {useThemeColors} from '@design/useThemeColors';
+import {useThemeColors} from '../../design/useThemeColors';
 import {StackParamList} from '../../screens/SearchScreen';
 import {trackEvent} from '@utils/analytics';
 import {GOOGLE_API_KEY} from '@utils/Keys';

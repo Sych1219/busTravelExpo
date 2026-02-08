@@ -1,6 +1,6 @@
 import React, {PropsWithChildren} from 'react';
 import {StyleSheet, View, ViewStyle} from 'react-native';
-import {useThemeColors} from '@design/useThemeColors';
+import {useThemeColors} from '../../design/useThemeColors';
 
 type Variant = 'outlined' | 'elevated' | 'tonal';
 

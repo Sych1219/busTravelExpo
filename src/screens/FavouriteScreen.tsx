@@ -4,6 +4,8 @@ import axios, {AxiosRequestConfig} from 'axios';
 import FavouriteBusItem from '@components/favourite/FavouriteBusItem';
 import type {NextBus} from '@components/shared/NearbyBusItem';
 import StateView from '@components/shared/StateView';
+import {useThemeColors} from '@design/useThemeColors';
+import {trackEvent} from '@utils/analytics';
 import {userFavoriteBusStopUrl} from '@utils/UrlsUtil';
 
 
@@ -36,10 +38,12 @@ const FavouriteScreen = () => {
     const [favouriteBuses, setFavouriteBuses] = useState<FavouriteBus[]>([]);
     const [screenState, setScreenState] = useState<ScreenState>('loading');
     const [isRefreshing, setIsRefreshing] = useState(false);
+    const colors = useThemeColors();
 
     const fetchFavouriteBuses = useCallback(async (isManualRefresh = false) => {
         if (isManualRefresh) {
             setIsRefreshing(true);
+            trackEvent('favourite_refresh');
         } else {
             setScreenState('loading');
         }
@@ -58,6 +62,7 @@ const FavouriteScreen = () => {
             const nextBuses = response.data ?? [];
             setFavouriteBuses(nextBuses);
             setScreenState(nextBuses.length > 0 ? 'success' : 'empty');
+            trackEvent('favourite_fetch_complete', {count: nextBuses.length});
         } catch (error) {
             console.log('FavouriteScreen fetch error', error);
             setFavouriteBuses([]);
@@ -68,8 +73,15 @@ const FavouriteScreen = () => {
     }, []);
 
     useEffect(() => {
+        trackEvent('favourite_open');
         void fetchFavouriteBuses();
     }, [fetchFavouriteBuses]);
+
+    useEffect(() => {
+        if (screenState === 'error') {
+            trackEvent('state_error_shown', {screen: 'favourite'});
+        }
+    }, [screenState]);
 
     if (screenState === 'loading') {
         return (
@@ -87,7 +99,13 @@ const FavouriteScreen = () => {
                 kind="error"
                 title="Couldn’t load favourites"
                 message="Please try again."
-                primaryAction={{label: 'Retry', onPress: () => void fetchFavouriteBuses()}}
+                primaryAction={{
+                    label: 'Retry',
+                    onPress: () => {
+                        trackEvent('favourite_retry_tap');
+                        void fetchFavouriteBuses();
+                    },
+                }}
             />
         );
     }
@@ -98,16 +116,24 @@ const FavouriteScreen = () => {
                 kind="empty"
                 title="No favourites yet"
                 message="Save a bus service from Nearby or Search to see it here."
-                primaryAction={{label: 'Refresh', onPress: () => void fetchFavouriteBuses()}}
+                primaryAction={{
+                    label: 'Refresh',
+                    onPress: () => {
+                        trackEvent('favourite_refresh');
+                        void fetchFavouriteBuses();
+                    },
+                }}
             />
         );
     }
 
     return (
-        <SafeAreaView className="flex-1 bg-slate-50">
+        <SafeAreaView className="flex-1" style={{backgroundColor: colors.surface.background}}>
             <View className="px-4 pt-3">
-                <Text className="text-3xl font-extrabold text-slate-900">Favourite</Text>
-                <Text className="mt-1 text-sm text-slate-500">Saved bus services and upcoming arrivals</Text>
+                <Text className="text-3xl font-extrabold" style={{color: colors.text.primary}}>Favourite</Text>
+                <Text className="mt-1 text-sm" style={{color: colors.text.tertiary}}>
+                    Saved bus services and upcoming arrivals
+                </Text>
             </View>
 
             <FlatList
@@ -117,6 +143,7 @@ const FavouriteScreen = () => {
                 refreshControl={
                     <RefreshControl
                         refreshing={isRefreshing}
+                        tintColor={colors.primary}
                         onRefresh={() => void fetchFavouriteBuses(true)}
                     />
                 }

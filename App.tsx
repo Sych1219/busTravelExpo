@@ -3,6 +3,7 @@ import {NavigationContainer} from '@react-navigation/native';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 import {HeartIcon, MapIcon, MagnifyingGlassIcon} from 'react-native-heroicons/outline';
 import FavouriteScreen from './src/screens/FavouriteScreen';
+import {useThemeColors} from './src/design/useThemeColors';
 import NearbyScreen from './src/screens/NearbyScreen';
 import SearchScreen from './src/screens/SearchScreen';
 
@@ -14,6 +15,7 @@ type RootParamList = {
 
 export default function App() {
     const Tab = createBottomTabNavigator<RootParamList>();
+    const colors = useThemeColors();
 
     return (
         <NavigationContainer>
@@ -21,8 +23,8 @@ export default function App() {
                 initialRouteName="NearbyScreen"
                 screenOptions={{
                     headerShown: false,
-                    tabBarActiveTintColor: '#0f172a',
-                    tabBarInactiveTintColor: '#64748b',
+                    tabBarActiveTintColor: colors.text.primary,
+                    tabBarInactiveTintColor: colors.text.tertiary,
                     tabBarHideOnKeyboard: true,
                     tabBarLabelStyle: {
                         fontSize: 12,
@@ -31,7 +33,8 @@ export default function App() {
                     tabBarStyle: {
                         height: 64,
                         paddingTop: 6,
-                        borderTopColor: '#e2e8f0',
+                        borderTopColor: colors.border,
+                        backgroundColor: colors.surface.container,
                     },
                 }}
             >

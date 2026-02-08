@@ -9,14 +9,17 @@ import {
     View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Route, TabView} from 'react-native-tab-view';
 import axios from 'axios';
 import * as Location from 'expo-location';
 import {useNavigation} from '@react-navigation/native';
 import ScrollWithBusItems from '@components/nearby/ScrollWithBusItems';
 import StateView from '@components/shared/StateView';
+import {AppCard, AppChip} from '@components/ui';
+import {useThemeColors} from '@design/useThemeColors';
 import {BusStopWithBusesInfoProps} from '../../screens/NearbyScreen';
+import {createPerfTimer, trackEvent} from '@utils/analytics';
 import {busArrivingInfoUrl} from '@utils/UrlsUtil';
 
 // Define your initial state for the tab index and routes
@@ -31,17 +34,22 @@ const NearbyTabView = () => {
     const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
     const [filterMode, setFilterMode] = useState<FilterMode>('all');
     const [screenState, setScreenState] = useState<NearbyScreenState>('loading');
+    const hasTrackedFirstResult = useRef(false);
+    const fetchPerfStopRef = useRef<null | ((resultParams?: Record<string, string | number | boolean>) => void)>(null);
+    const colors = useThemeColors();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
 
     const fetchNearbyStops = async () => {
         setScreenState('loading');
+        fetchPerfStopRef.current = createPerfTimer('nearby_fetch_duration');
         try {
             const {status} = await Location.requestForegroundPermissionsAsync();
             if (status !== 'granted') {
                 setBusStops([]);
                 setRoutes([]);
                 setScreenState('needs_location');
+                fetchPerfStopRef.current?.({status: 'permission_denied'});
                 return;
             }
 
@@ -69,17 +77,39 @@ const NearbyTabView = () => {
             setLastUpdated(new Date());
             setIndex(0);
             setScreenState(nextBusStops.length > 0 ? 'success' : 'empty');
+            fetchPerfStopRef.current?.({
+                status: nextBusStops.length > 0 ? 'success' : 'empty',
+                stopCount: nextBusStops.length,
+            });
         } catch (error) {
             console.log('NearbyTabView fetch error', error);
             setBusStops([]);
             setRoutes([]);
             setScreenState('error');
+            fetchPerfStopRef.current?.({status: 'error'});
         }
     };
 
     useEffect(() => {
+        trackEvent('nearby_open');
         void fetchNearbyStops();
     }, []);
+
+    useEffect(() => {
+        if (!hasTrackedFirstResult.current && screenState === 'success' && busStops.length > 0) {
+            hasTrackedFirstResult.current = true;
+            trackEvent('nearby_first_card_rendered', {stopCount: busStops.length});
+        }
+    }, [screenState, busStops.length]);
+
+    useEffect(() => {
+        if (screenState === 'error') {
+            trackEvent('state_error_shown', {screen: 'nearby'});
+        }
+        if (screenState === 'needs_location') {
+            trackEvent('permission_state_shown', {screen: 'nearby'});
+        }
+    }, [screenState]);
 
     const currentStop = busStops[index] ?? null;
 
@@ -138,8 +168,20 @@ const NearbyTabView = () => {
                 kind="permission"
                 title="Location needed"
                 message="Enable location permission to find nearby bus stops."
-                primaryAction={{label: 'Try again', onPress: () => void fetchNearbyStops()}}
-                secondaryAction={{label: 'Open settings', onPress: openSettings}}
+                primaryAction={{
+                    label: 'Try again',
+                    onPress: () => {
+                        trackEvent('permission_retry_tap', {screen: 'nearby'});
+                        void fetchNearbyStops();
+                    },
+                }}
+                secondaryAction={{
+                    label: 'Open settings',
+                    onPress: () => {
+                        trackEvent('permission_open_settings_tap', {screen: 'nearby'});
+                        openSettings();
+                    },
+                }}
             />
         );
     }
@@ -150,7 +192,13 @@ const NearbyTabView = () => {
                 kind="error"
                 title="Couldn’t load nearby stops"
                 message="Please check your connection and try again."
-                primaryAction={{label: 'Retry', onPress: () => void fetchNearbyStops()}}
+                primaryAction={{
+                    label: 'Retry',
+                    onPress: () => {
+                        trackEvent('nearby_retry_tap');
+                        void fetchNearbyStops();
+                    },
+                }}
             />
         );
     }
@@ -161,83 +209,86 @@ const NearbyTabView = () => {
                 kind="empty"
                 title="No nearby stops"
                 message="Try refreshing or search for a destination instead."
-                primaryAction={{label: 'Refresh', onPress: () => void fetchNearbyStops()}}
-                secondaryAction={{label: 'Go to Search', onPress: () => navigation.navigate('SearchScreen')}}
+                primaryAction={{
+                    label: 'Refresh',
+                    onPress: () => {
+                        trackEvent('nearby_refresh_tap');
+                        void fetchNearbyStops();
+                    },
+                }}
+                secondaryAction={{
+                    label: 'Go to Search',
+                    onPress: () => {
+                        trackEvent('nearby_go_search_tap');
+                        navigation.navigate('SearchScreen');
+                    },
+                }}
             />
         );
     }
 
     return (
-        <View className="flex-1 bg-slate-50">
+        <View className="flex-1" style={{backgroundColor: colors.surface.background}}>
             <View className="absolute -top-24 -right-12 h-64 w-64 rounded-full bg-amber-100 opacity-70" />
             <View className="absolute top-24 -left-16 h-56 w-56 rounded-full bg-emerald-100 opacity-50" />
 
             <View className="px-4" style={{paddingTop: insets.top}}>
                 <View className="flex-row items-center justify-between">
                     <View className="flex-1 pr-3">
-                        <Text className="text-3xl font-extrabold text-slate-900">Nearby</Text>
-                        <Text className="mt-1 text-xs text-slate-500">
+                        <Text className="text-3xl font-extrabold" style={{color: colors.text.primary}}>
+                            Nearby
+                        </Text>
+                        <Text className="mt-1 text-xs" style={{color: colors.text.tertiary}}>
                             Updated: {formatTime(lastUpdated)} · {currentStop?.busStopRoadName ?? 'Current location'}
                         </Text>
                     </View>
                     <View className="flex-row items-center space-x-2">
-                        <Pressable
-                            accessibilityRole="button"
+                        <AppChip
+                            label="Search"
                             accessibilityLabel="Open search tab"
-                            className="min-h-[44px] rounded-full bg-white px-4 items-center justify-center"
-                            onPress={() => navigation.navigate('SearchScreen')}
-                            style={({pressed}) => ({transform: [{scale: pressed ? 0.98 : 1}]})}
-                        >
-                            <Text className="text-sm font-semibold text-slate-700">Search</Text>
-                        </Pressable>
-                        <Pressable
-                            accessibilityRole="button"
+                            onPress={() => {
+                                trackEvent('nearby_search_tap');
+                                navigation.navigate('SearchScreen');
+                            }}
+                        />
+                        <AppChip
+                            label="Refresh"
                             accessibilityLabel="Refresh nearby bus arrivals"
-                            className="min-h-[44px] rounded-full bg-white px-4 items-center justify-center"
-                            onPress={() => void fetchNearbyStops()}
-                            style={({pressed}) => ({transform: [{scale: pressed ? 0.98 : 1}]})}
-                        >
-                            <Text className="text-sm font-semibold text-slate-700">Refresh</Text>
-                        </Pressable>
+                            onPress={() => {
+                                trackEvent('nearby_refresh_tap');
+                                void fetchNearbyStops();
+                            }}
+                        />
                     </View>
                 </View>
 
-                <View className="mt-4 flex-row rounded-full bg-slate-100 p-1">
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityState={{selected: filterMode === 'all'}}
-                        className={`flex-1 min-h-[44px] items-center justify-center rounded-full ${
-                            filterMode === 'all' ? 'bg-slate-900' : 'bg-transparent'
-                        }`}
-                        onPress={() => setFilterMode('all')}
-                        style={({pressed}) => ({opacity: pressed ? 0.85 : 1})}
-                    >
-                        <Text className={`text-sm font-semibold ${filterMode === 'all' ? 'text-white' : 'text-slate-700'}`}>
-                            All buses
-                        </Text>
-                    </Pressable>
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityState={{selected: filterMode === 'double'}}
-                        className={`flex-1 min-h-[44px] items-center justify-center rounded-full ${
-                            filterMode === 'double' ? 'bg-slate-900' : 'bg-transparent'
-                        }`}
-                        onPress={() => setFilterMode('double')}
-                        style={({pressed}) => ({opacity: pressed ? 0.85 : 1})}
-                    >
-                        <Text className={`text-sm font-semibold ${filterMode === 'double' ? 'text-white' : 'text-slate-700'}`}>
-                            Double deck
-                        </Text>
-                    </Pressable>
+                <View
+                    className="mt-4 flex-row rounded-full p-1"
+                    style={{backgroundColor: colors.surface.muted}}
+                >
+                    <View className="flex-1 pr-1">
+                        <AppChip
+                            label="All buses"
+                            selected={filterMode === 'all'}
+                            onPress={() => setFilterMode('all')}
+                        />
+                    </View>
+                    <View className="flex-1 pl-1">
+                        <AppChip
+                            label="Double deck"
+                            selected={filterMode === 'double'}
+                            onPress={() => setFilterMode('double')}
+                        />
+                    </View>
                 </View>
 
-                <View className="mt-4 rounded-2xl border border-slate-200 bg-white px-4 py-3">
+                <AppCard variant="outlined" className="mt-4 px-4 py-3">
                     <View className="flex-row items-center justify-between">
                         <View className="flex-1 pr-3">
-                            <Text className="text-lg font-bold text-slate-900">
+                            <Text className="text-lg font-bold" style={{color: colors.text.primary}}>
                                 {currentStop?.busStopDescription ?? 'Nearby stops'}
                             </Text>
-                            <Text className="mt-1 text-xs text-slate-500">
+                            <Text className="mt-1 text-xs" style={{color: colors.text.tertiary}}>
                                 {currentStop?.busStopRoadName ?? 'Road'}
                                 {currentStop?.busStopCode ? ` · Stop Code ${currentStop.busStopCode}` : ''}
                             </Text>
@@ -245,15 +296,22 @@ const NearbyTabView = () => {
                         <Pressable
                             accessibilityRole="button"
                             accessibilityLabel="Change bus stop"
-                            className="min-h-[44px] rounded-full bg-slate-900 px-4 items-center justify-center"
+                            className="min-h-[44px] rounded-full px-4 items-center justify-center"
                             onPress={showStopPicker}
-                            style={({pressed}) => ({opacity: pressed ? 0.85 : 1})}
+                            style={({pressed}) => ({
+                                opacity: pressed ? 0.85 : 1,
+                                backgroundColor: colors.text.primary,
+                            })}
                         >
-                            <Text className="text-sm font-semibold text-white">Change stop</Text>
+                            <Text className="text-sm font-semibold" style={{color: colors.text.onPrimary}}>
+                                Change stop
+                            </Text>
                         </Pressable>
                     </View>
-                    <Text className="mt-2 text-xs text-slate-500">Swipe left or right to switch stops</Text>
-                </View>
+                    <Text className="mt-2 text-xs" style={{color: colors.text.tertiary}}>
+                        Swipe left or right to switch stops
+                    </Text>
+                </AppCard>
             </View>
 
             <View className="flex-1">

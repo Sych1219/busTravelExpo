@@ -16,6 +16,7 @@ module.exports = function (api) {
                         '@navigator': './src/navigator',
                         '@pages': './src/pages',
                         '@utils': './src/utils',
+                        '@design': './src/design',
                     },
                 },
             ],

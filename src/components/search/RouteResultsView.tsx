@@ -1,6 +1,6 @@
 import {Linking, ScrollView, Text, View} from 'react-native';
 import {RouteProp, useRoute} from '@react-navigation/native';
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import axios from 'axios';
 import MapView, {Marker, Polyline} from 'react-native-maps';
 import polyline from 'polyline';
@@ -10,6 +10,9 @@ import {BusRouteVO} from '@components/search/ListWalkAndStopsView';
 import {formatDuration} from '@components/search/routeUtils';
 import NearbyBusItem, {Service} from '@components/shared/NearbyBusItem';
 import StateView from '@components/shared/StateView';
+import {AppCard} from '@components/ui';
+import {useThemeColors} from '@design/useThemeColors';
+import {createPerfTimer, trackEvent} from '@utils/analytics';
 import {useLocation} from '@utils/CustomerHook';
 import {busRoutesByStopNameUrl, routesUrl} from '@utils/UrlsUtil';
 import {StackParamList} from '../../screens/SearchScreen';
@@ -35,11 +38,14 @@ const RouteResultsView = () => {
     const route = useRoute<RouteResultsRouteProp>();
     const {destinationPlaceId, destinationDescription} = route.params;
     const {location, errorMsg, isLocating, refreshLocation} = useLocation();
+    const colors = useThemeColors();
 
     const [state, setState] = useState<ScreenState>('loading');
     const [options, setOptions] = useState<Route[]>([]);
     const [activeIndex, setActiveIndex] = useState(0);
     const [requestNonce, setRequestNonce] = useState(0);
+    const hasTrackedResults = useRef(false);
+    const routeFetchPerfRef = useRef<null | ((resultParams?: Record<string, string | number | boolean>) => void)>(null);
 
     const activeRoute = options[activeIndex];
 
@@ -51,9 +57,15 @@ const RouteResultsView = () => {
     const getStepKey = (step: Step) => `${step.departureStop ?? ''}|${step.arrivalStop ?? ''}|${step.busCode ?? ''}`;
 
     useEffect(() => {
+        hasTrackedResults.current = false;
+        trackEvent('route_results_requested', {destinationPlaceId});
+    }, [destinationPlaceId]);
+
+    useEffect(() => {
         if (!destinationPlaceId || destinationPlaceId.length === 0) {
             setOptions([]);
             setState('empty');
+            routeFetchPerfRef.current?.({status: 'empty_destination'});
             return;
         }
 
@@ -62,6 +74,7 @@ const RouteResultsView = () => {
                 setState('loading');
             } else if (errorMsg) {
                 setState('needs_location');
+                routeFetchPerfRef.current?.({status: 'needs_location'});
             } else {
                 setState('loading');
             }
@@ -69,6 +82,7 @@ const RouteResultsView = () => {
         }
 
         setState('loading');
+        routeFetchPerfRef.current = createPerfTimer('route_results_fetch_duration');
         const origin = `${location.latitude},${location.longitude}`;
         const destination = `place_id:${destinationPlaceId}`;
 
@@ -85,11 +99,16 @@ const RouteResultsView = () => {
                 } else {
                     setState('success');
                 }
+                routeFetchPerfRef.current?.({
+                    status: routes.length > 0 ? 'success' : 'empty',
+                    optionCount: routes.length,
+                });
             })
             .catch((e) => {
                 console.log("RouteResultsView routes fetch error", e);
                 setOptions([]);
                 setState('error');
+                routeFetchPerfRef.current?.({status: 'error'});
             });
     }, [destinationPlaceId, location, errorMsg, isLocating, requestNonce]);
 
@@ -151,6 +170,19 @@ const RouteResultsView = () => {
         void fetchStops();
     }, [activeRoute]);
 
+    useEffect(() => {
+        if (state === 'success' && !hasTrackedResults.current) {
+            hasTrackedResults.current = true;
+            trackEvent('route_results_open', {optionCount: options.length});
+        }
+        if (state === 'error') {
+            trackEvent('state_error_shown', {screen: 'route_results'});
+        }
+        if (state === 'needs_location') {
+            trackEvent('permission_state_shown', {screen: 'route_results'});
+        }
+    }, [state, options.length]);
+
 
     const stepPolylines = useMemo(() => {
         if (!activeRoute) return [];
@@ -197,10 +229,12 @@ const RouteResultsView = () => {
     };
 
     const retryRouteFetch = () => {
+        trackEvent('route_retry_tap');
         setRequestNonce((prev) => prev + 1);
     };
 
     const openSettings = () => {
+        trackEvent('permission_open_settings_tap', {screen: 'route_results'});
         void Linking.openSettings();
     };
 
@@ -222,7 +256,10 @@ const RouteResultsView = () => {
                 message="Enable location permission to plan routes from your current position."
                 primaryAction={{
                     label: 'Try again',
-                    onPress: () => void refreshLocation(),
+                    onPress: () => {
+                        trackEvent('permission_retry_tap', {screen: 'route_results'});
+                        void refreshLocation();
+                    },
                     disabled: isLocating,
                 }}
                 secondaryAction={{label: 'Open settings', onPress: openSettings}}
@@ -252,7 +289,7 @@ const RouteResultsView = () => {
     }
 
     return (
-        <View className={'flex-1 bg-slate-50'}>
+        <View className={'flex-1'} style={{backgroundColor: colors.surface.background}}>
             <View style={{flex: 0.4}}>
                 {mapRegion && (
                     <View className="flex-1">
@@ -305,21 +342,29 @@ const RouteResultsView = () => {
                                 })}
                         </MapView>
 
-                        <View className="absolute left-3 top-3 rounded-xl border border-slate-200 bg-white px-3 py-2">
+                        <View
+                            className="absolute left-3 top-3 rounded-xl px-3 py-2"
+                            style={{borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface.container}}
+                        >
                             <View className="flex-row items-center">
                                 <View className="h-1.5 w-5 rounded-full bg-blue-600" />
-                                <Text className="ml-2 text-xs font-semibold text-slate-700">Bus</Text>
+                                <Text className="ml-2 text-xs font-semibold" style={{color: colors.text.secondary}}>Bus</Text>
                             </View>
                             <View className="mt-1 flex-row items-center">
                                 <View className="h-1.5 w-5 rounded-full bg-amber-700" />
-                                <Text className="ml-2 text-xs font-semibold text-slate-700">Walk (dashed)</Text>
+                                <Text className="ml-2 text-xs font-semibold" style={{color: colors.text.secondary}}>
+                                    Walk (dashed)
+                                </Text>
                             </View>
                         </View>
                     </View>
                 )}
             </View>
 
-            <View className={'bg-white border-t border-slate-200 rounded-t-3xl p-4'} style={{flex: 0.6}}>
+            <View
+                className={'rounded-t-3xl p-4'}
+                style={{flex: 0.6, backgroundColor: colors.surface.container, borderTopWidth: 1, borderTopColor: colors.border}}
+            >
                 <PagerView
                     style={{flex: 1}}
                     initialPage={0}
@@ -340,31 +385,39 @@ const RouteResultsView = () => {
 
                     return (
                         <ScrollView key={index} className={'px-1 pb-4'}>
-                            <View className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
+                            <AppCard variant="outlined" className="px-4 py-3">
                                 <View className="flex-row items-center justify-between">
-                                    <Text className="text-xs font-semibold text-slate-700">OPTION {index + 1}</Text>
+                                    <Text className="text-xs font-semibold" style={{color: colors.text.secondary}}>
+                                        OPTION {index + 1}
+                                    </Text>
                                     {isRecommended && (
                                         <Text className="text-xs font-semibold text-amber-700">Recommended</Text>
                                     )}
                                 </View>
                                 <View className="mt-3 flex-row items-center justify-between">
                                     <View>
-                                        <Text className="text-xs text-slate-500">Total time</Text>
-                                        <Text className="text-base font-bold text-slate-900">{totalDurationLabel ?? '--'}</Text>
+                                        <Text className="text-xs" style={{color: colors.text.tertiary}}>Total time</Text>
+                                        <Text className="text-base font-bold" style={{color: colors.text.primary}}>
+                                            {totalDurationLabel ?? '--'}
+                                        </Text>
                                     </View>
                                     <View>
-                                        <Text className="text-xs text-slate-500">Bus legs</Text>
-                                        <Text className="text-base font-bold text-slate-900">{transitSteps.length}</Text>
+                                        <Text className="text-xs" style={{color: colors.text.tertiary}}>Bus legs</Text>
+                                        <Text className="text-base font-bold" style={{color: colors.text.primary}}>
+                                            {transitSteps.length}
+                                        </Text>
                                     </View>
                                     <View>
-                                        <Text className="text-xs text-slate-500">Walk time</Text>
-                                        <Text className="text-base font-bold text-slate-900">{walkDurationLabel ?? '--'}</Text>
+                                        <Text className="text-xs" style={{color: colors.text.tertiary}}>Walk time</Text>
+                                        <Text className="text-base font-bold" style={{color: colors.text.primary}}>
+                                            {walkDurationLabel ?? '--'}
+                                        </Text>
                                     </View>
                                 </View>
-                            </View>
+                            </AppCard>
 
                             {transitSteps.length > 0 && (
-                                <Text className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                                <Text className="mt-3 text-xs font-semibold uppercase tracking-wide" style={{color: colors.text.tertiary}}>
                                     Upcoming services
                                 </Text>
                             )}
@@ -407,7 +460,7 @@ const RouteResultsView = () => {
                                 );
                             })}
 
-                            <View className={'mt-3 rounded-2xl border border-slate-200 bg-white px-4 py-3'}>
+                            <AppCard variant="outlined" className={'mt-3 px-4 py-3'}>
                                 <View className={'mt-3'}>
                                     {steps.map((step, stepIndex) => {
                                         const isWalk = step.travelMode === 'walking';
@@ -422,12 +475,12 @@ const RouteResultsView = () => {
                                             : undefined;
                                         return (
                                             <View key={`${stepIndex}-${step.travelMode}-${step.busCode ?? 'none'}`} className={'py-1'}>
-                                                <Text className={'text-sm font-semibold text-slate-800'}>
+                                                <Text className={'text-sm font-semibold'} style={{color: colors.text.secondary}}>
                                                     {headline}
                                                     {step.duration?.text ? ` · ${step.duration.text}` : ''}
                                                 </Text>
                                                 {!!subtitle && (
-                                                    <Text className={'mt-0.5 text-xs text-slate-500'} numberOfLines={1}>
+                                                    <Text className={'mt-0.5 text-xs'} style={{color: colors.text.tertiary}} numberOfLines={1}>
                                                         {subtitle}
                                                     </Text>
                                                 )}
@@ -436,10 +489,10 @@ const RouteResultsView = () => {
                                     })}
                                 </View>
 
-                                <Text className={'mt-4 text-xs text-slate-500'} numberOfLines={1}>
+                                <Text className={'mt-4 text-xs'} style={{color: colors.text.tertiary}} numberOfLines={1}>
                                     Total time: {totalDurationLabel ?? '--'}
                                 </Text>
-                            </View>
+                            </AppCard>
                         </ScrollView>
                     );
                 })}

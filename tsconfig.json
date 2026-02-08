@@ -8,6 +8,7 @@
       "@assets/*": ["assets/*"],
       "@utils/*": ["utils/*"],
       "@models/*": ["models/*"],
+      "@design/*": ["design/*"]
     }
   }
 }

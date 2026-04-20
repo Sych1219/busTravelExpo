@@ -5,43 +5,121 @@ import {
     Linking,
     Platform,
     Pressable,
+    RefreshControl,
+    ScrollView,
     Text,
     View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Route, TabView} from 'react-native-tab-view';
 import * as Location from 'expo-location';
-import {useNavigation} from '@react-navigation/native';
+import * as FileSystem from 'expo-file-system';
+import Constants from 'expo-constants';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import ScrollWithBusItems from '@components/nearby/ScrollWithBusItems';
+import SuggestionChip from '@components/nearby/SuggestionChip';
 import StateView from '@components/shared/StateView';
-import {AppCard, AppChip} from '@components/ui';
 import type {BusStopWithBusesInfo} from '@models/bus';
 import {useThemeColors} from '../../design/useThemeColors';
-import {fetchNearbyStops as fetchNearbyStopsApi} from '../../api/busApi';
+import {
+    addServiceToFavourites,
+    fetchFavouriteBuses,
+    fetchNearbyStops as fetchNearbyStopsApi,
+} from '../../api/busApi';
 import {createPerfTimer, trackEvent} from '@utils/analytics';
 
-// Define your initial state for the tab index and routes
 const initialLayout = {width: Dimensions.get('window').width};
-type FilterMode = 'all' | 'double';
+const DOUBLE_DECK_SUGGESTION_WINDOW_SECONDS = 10 * 60;
+const DOUBLE_DECK_FILTER_AUTO_RESET_MS = 5 * 60 * 1000;
+const STALE_THRESHOLD_MS = 2 * 60 * 1000;
+const SWIPE_HINT_FILE_PATH =
+    FileSystem.documentDirectory ?? FileSystem.cacheDirectory
+        ? `${FileSystem.documentDirectory ?? FileSystem.cacheDirectory}nearby_swipe_hint_seen.txt`
+        : null;
+
 type NearbyScreenState = 'loading' | 'success' | 'empty' | 'error' | 'needs_location';
+
+const getDeviceId = () => {
+    const rawDeviceId = Constants.deviceId ?? '666';
+    const parsedId = Number.parseInt(String(rawDeviceId), 10);
+    return Number.isFinite(parsedId) ? parsedId : 666;
+};
+
+const getFavouriteKey = (stopCode: string, serviceNo: string) => `${stopCode}:${serviceNo}`;
+
+const getUpdatedAgeText = (updatedAt: Date | null, nowMs: number) => {
+    if (!updatedAt) {
+        return '--';
+    }
+    const diffMs = Math.max(nowMs - updatedAt.getTime(), 0);
+    const diffMinutes = Math.floor(diffMs / 60000);
+    if (diffMinutes <= 0) {
+        return 'just now';
+    }
+    if (diffMinutes === 1) {
+        return '1 min ago';
+    }
+    return `${diffMinutes} min ago`;
+};
+
+const getClockText = (updatedAt: Date | null) => {
+    if (!updatedAt) {
+        return '--:--';
+    }
+    return updatedAt.toLocaleTimeString('en-US', {hour: '2-digit', minute: '2-digit'});
+};
 
 const NearbyTabView = () => {
     const [busStops, setBusStops] = useState<BusStopWithBusesInfo[]>([]);
     const [routes, setRoutes] = useState<Route[]>([]);
     const [index, setIndex] = useState(0);
     const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-    const [filterMode, setFilterMode] = useState<FilterMode>('all');
     const [screenState, setScreenState] = useState<NearbyScreenState>('loading');
+    const [isRefreshing, setIsRefreshing] = useState(false);
+    const [showRefreshFailureBanner, setShowRefreshFailureBanner] = useState(false);
+    const [showDoubleDeckOnly, setShowDoubleDeckOnly] = useState(false);
+    const [showSwipeHint, setShowSwipeHint] = useState(false);
+    const [favouriteServiceKeys, setFavouriteServiceKeys] = useState<Set<string>>(new Set());
+    const [nowMs, setNowMs] = useState(Date.now());
     const hasTrackedFirstResult = useRef(false);
+    const busStopCountRef = useRef(0);
     const fetchPerfStopRef = useRef<null | ((resultParams?: Record<string, string | number | boolean>) => void)>(null);
     const colors = useThemeColors();
     const insets = useSafeAreaInsets();
     const navigation = useNavigation<any>();
 
-    const loadNearbyStops = async () => {
-        setScreenState('loading');
+    const currentStop = busStops[index] ?? null;
+    const updatedAgeText = getUpdatedAgeText(lastUpdated, nowMs);
+    const isDataStale = lastUpdated ? nowMs - lastUpdated.getTime() > STALE_THRESHOLD_MS : false;
+
+    const shouldShowDoubleDeckSuggestion = useMemo(() => {
+        if (!currentStop || showDoubleDeckOnly) {
+            return false;
+        }
+
+        return currentStop.services.some((service) => {
+            const eta = service.nextBus?.countDown ?? Number.POSITIVE_INFINITY;
+            return service.nextBus?.type === 'DD' && eta <= DOUBLE_DECK_SUGGESTION_WINDOW_SECONDS;
+        });
+    }, [currentStop, showDoubleDeckOnly]);
+
+    useEffect(() => {
+        busStopCountRef.current = busStops.length;
+    }, [busStops.length]);
+
+    const loadNearbyStops = useCallback(async (options?: {manualRefresh?: boolean}) => {
+        const manualRefresh = options?.manualRefresh ?? false;
+
+        if (manualRefresh) {
+            setIsRefreshing(true);
+            trackEvent('nearby_refresh_pull');
+        } else if (busStopCountRef.current === 0) {
+            setScreenState('loading');
+        }
+
         fetchPerfStopRef.current = createPerfTimer('nearby_fetch_duration');
+
         try {
             const {status} = await Location.requestForegroundPermissionsAsync();
             if (status !== 'granted') {
@@ -58,37 +136,70 @@ const NearbyTabView = () => {
             const latitude = coords.latitude;
             const longitude = coords.longitude;
 
-            const nextBusStops = await fetchNearbyStopsApi({
+            const nearbyPromise = fetchNearbyStopsApi({
                 longitude,
                 latitude,
                 stopCount: 3,
             });
+
+            const favouritesPromise = fetchFavouriteBuses({
+                longitude,
+                latitude,
+                deviceId: getDeviceId(),
+            }).catch((error) => {
+                console.log('NearbyTabView favourites fetch error', error);
+                return null;
+            });
+
+            const [nextBusStops, favouriteBuses] = await Promise.all([nearbyPromise, favouritesPromise]);
+
             setBusStops(nextBusStops);
-            setRoutes(nextBusStops.map((busStop, routeIndex) => ({
+            setRoutes(
+                nextBusStops.map((busStop, routeIndex) => ({
                     key: routeIndex.toString(),
                     title: busStop.busStopDescription,
                 }))
             );
+            setIndex((prevIndex) => (nextBusStops.length > 0 ? Math.min(prevIndex, nextBusStops.length - 1) : 0));
             setLastUpdated(new Date());
-            setIndex(0);
+            setShowRefreshFailureBanner(false);
             setScreenState(nextBusStops.length > 0 ? 'success' : 'empty');
+
+            if (favouriteBuses) {
+                const nextFavouriteKeys = new Set<string>(
+                    favouriteBuses.map((item) => getFavouriteKey(item.busStop.busStopCode, item.busCode))
+                );
+                setFavouriteServiceKeys(nextFavouriteKeys);
+            }
+
             fetchPerfStopRef.current?.({
                 status: nextBusStops.length > 0 ? 'success' : 'empty',
                 stopCount: nextBusStops.length,
             });
         } catch (error) {
             console.log('NearbyTabView fetch error', error);
-            setBusStops([]);
-            setRoutes([]);
-            setScreenState('error');
+
+            if (busStopCountRef.current > 0) {
+                setShowRefreshFailureBanner(true);
+                setScreenState('success');
+            } else {
+                setBusStops([]);
+                setRoutes([]);
+                setScreenState('error');
+            }
+
             fetchPerfStopRef.current?.({status: 'error'});
+        } finally {
+            if (manualRefresh) {
+                setIsRefreshing(false);
+            }
         }
-    };
+    }, []);
 
     useEffect(() => {
         trackEvent('nearby_open');
         void loadNearbyStops();
-    }, []);
+    }, [loadNearbyStops]);
 
     useEffect(() => {
         if (!hasTrackedFirstResult.current && screenState === 'success' && busStops.length > 0) {
@@ -106,12 +217,94 @@ const NearbyTabView = () => {
         }
     }, [screenState]);
 
-    const currentStop = busStops[index] ?? null;
+    useEffect(() => {
+        const intervalId = setInterval(() => {
+            setNowMs(Date.now());
+        }, 30000);
+
+        return () => {
+            clearInterval(intervalId);
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!showDoubleDeckOnly) {
+            return;
+        }
+
+        const timeoutId = setTimeout(() => {
+            setShowDoubleDeckOnly(false);
+        }, DOUBLE_DECK_FILTER_AUTO_RESET_MS);
+
+        return () => {
+            clearTimeout(timeoutId);
+        };
+    }, [showDoubleDeckOnly]);
+
+    useFocusEffect(
+        useCallback(() => {
+            return () => {
+                setShowDoubleDeckOnly(false);
+            };
+        }, [])
+    );
+
+    useEffect(() => {
+        let isMounted = true;
+
+        const readSwipeHintState = async () => {
+            if (!SWIPE_HINT_FILE_PATH) {
+                setShowSwipeHint(true);
+                return;
+            }
+
+            try {
+                const value = await FileSystem.readAsStringAsync(SWIPE_HINT_FILE_PATH);
+                const shouldShow = value.trim() !== '1';
+                if (isMounted) {
+                    setShowSwipeHint(shouldShow);
+                }
+                if (shouldShow) {
+                    await FileSystem.writeAsStringAsync(SWIPE_HINT_FILE_PATH, '1');
+                }
+            } catch {
+                if (isMounted) {
+                    setShowSwipeHint(true);
+                }
+                try {
+                    await FileSystem.writeAsStringAsync(SWIPE_HINT_FILE_PATH, '1');
+                } catch {
+                    // Ignore local persistence issues for non-critical hint text.
+                }
+            }
+        };
+
+        void readSwipeHintState();
+
+        return () => {
+            isMounted = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!showSwipeHint) {
+            return;
+        }
+
+        const timeoutId = setTimeout(() => {
+            setShowSwipeHint(false);
+        }, 7000);
+
+        return () => {
+            clearTimeout(timeoutId);
+        };
+    }, [showSwipeHint]);
 
     const showStopPicker = () => {
         if (!routes.length) {
             return;
         }
+
         const titles = routes.map((route) => route.title ?? 'Stop');
 
         if (Platform.OS === 'ios') {
@@ -127,34 +320,164 @@ const NearbyTabView = () => {
                     }
                 }
             );
-        } else {
-            Alert.alert('Select stop', undefined, [
-                ...titles.map((title, stopIndex) => ({
-                    text: title ?? 'Stop',
-                    onPress: () => setIndex(stopIndex),
-                })),
-                {text: 'Cancel', style: 'cancel'},
-            ]);
+            return;
         }
-    };
 
-    const formatTime = (date: Date | null) => {
-        if (!date) return '--:--';
-        return date.toLocaleTimeString('en-US', {hour12: false, hour: '2-digit', minute: '2-digit'});
+        Alert.alert('Select stop', undefined, [
+            ...titles.map((title, stopIndex) => ({
+                text: title ?? 'Stop',
+                onPress: () => setIndex(stopIndex),
+            })),
+            {text: 'Cancel', style: 'cancel'},
+        ]);
     };
 
     const openSettings = () => {
         void Linking.openSettings();
     };
 
-    if (screenState === 'loading') {
+    const handleToggleFavourite = async ({
+        busStopCode,
+        serviceNo,
+        isFavourite,
+    }: {
+        busStopCode: string;
+        serviceNo: string;
+        isFavourite: boolean;
+    }) => {
+        try {
+            await addServiceToFavourites({
+                deviceId: getDeviceId(),
+                busStopCode,
+                serviceNo,
+            });
+
+            setFavouriteServiceKeys((prev) => {
+                const next = new Set(prev);
+                const key = getFavouriteKey(busStopCode, serviceNo);
+                if (isFavourite) {
+                    next.delete(key);
+                } else {
+                    next.add(key);
+                }
+                return next;
+            });
+
+            Alert.alert(
+                isFavourite ? 'Removed favourite' : 'Added favourite',
+                `Service ${serviceNo} ${isFavourite ? 'removed from' : 'added to'} favourites.`
+            );
+            trackEvent('nearby_favourite_toggle', {serviceNo, added: !isFavourite});
+        } catch (error) {
+            console.log('Failed to update favourite', error);
+            Alert.alert('Unable to update favourite', 'Please try again.');
+        }
+    };
+
+    const handleNotify = ({serviceNo, minutes}: {busStopCode: string; serviceNo: string; minutes: number}) => {
+        trackEvent('nearby_notify_set', {serviceNo, minutes});
+        Alert.alert('Reminder set', `Service ${serviceNo} will alert around ${minutes} min.`);
+    };
+
+    const renderHeader = () => {
+        const stopName = currentStop?.busStopDescription ?? 'Current stop';
+        const stopRoadName = currentStop?.busStopRoadName ?? 'Current location';
+        const stopCode = currentStop?.busStopCode ?? '--';
+
         return (
-            <StateView
-                kind="loading"
-                title="Loading nearby buses"
-                message="Getting your location and fetching arrivals."
-            />
+            <View className="px-4" style={{paddingTop: insets.top}}>
+                <Text className="text-[30px] font-extrabold" style={{color: colors.text.primary}}>
+                    {`Nearby · ${stopName}`}
+                </Text>
+                <View className="mt-1 flex-row items-center">
+                    <Text className="text-xs" style={{color: colors.text.tertiary}}>
+                        {`Updated ${updatedAgeText}`}
+                    </Text>
+                    {isDataStale ? (
+                        <Text className="ml-2 text-xs font-semibold" style={{color: colors.warning}}>
+                            Stale
+                        </Text>
+                    ) : null}
+                </View>
+
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Change nearby stop"
+                    className="mt-3 min-h-[44px] self-start rounded-full px-3 items-center justify-center"
+                    onPress={showStopPicker}
+                    style={({pressed}) => ({
+                        opacity: pressed ? 0.88 : 1,
+                        borderWidth: 1,
+                        borderColor: colors.border,
+                        backgroundColor: colors.surface.container,
+                    })}
+                >
+                    <Text className="text-xs font-medium" style={{color: colors.text.secondary}}>
+                        {`${stopRoadName} · Stop ${stopCode}`}
+                    </Text>
+                </Pressable>
+
+                {showSwipeHint && busStops.length > 1 ? (
+                    <Text className="mt-2 text-xs" style={{color: colors.text.tertiary}}>
+                        Swipe left or right to switch stops
+                    </Text>
+                ) : null}
+
+                {shouldShowDoubleDeckSuggestion ? (
+                    <View className="mt-3">
+                        <SuggestionChip
+                            label="Show only double-deck"
+                            onPress={() => {
+                                setShowDoubleDeckOnly(true);
+                                trackEvent('nearby_suggestion_chip_tap', {chip: 'double_deck'});
+                            }}
+                        />
+                    </View>
+                ) : null}
+
+                {showRefreshFailureBanner ? (
+                    <View
+                        className="mt-3 rounded-xl border px-3 py-2"
+                        style={{
+                            borderColor: colors.warning,
+                            backgroundColor: colors.surface.muted,
+                        }}
+                    >
+                        <Text className="text-xs" style={{color: colors.text.secondary}}>
+                            {`Unable to refresh. Showing last updated ${getClockText(lastUpdated)}.`}
+                        </Text>
+                    </View>
+                ) : null}
+            </View>
         );
+    };
+
+    const renderLoadingSkeleton = () => (
+        <View className="flex-1" style={{backgroundColor: colors.surface.background}}>
+            {renderHeader()}
+            <ScrollView contentContainerStyle={{paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24}}>
+                {[0, 1, 2, 3].map((item) => (
+                    <View
+                        key={item}
+                        className={item === 0 ? 'rounded-2xl px-4 py-4' : 'mt-3 rounded-2xl px-4 py-4'}
+                        style={{
+                            borderWidth: 1,
+                            borderColor: colors.border,
+                            backgroundColor: colors.surface.container,
+                        }}
+                    >
+                        <View className="h-8 w-24 rounded-md" style={{backgroundColor: colors.surface.muted}} />
+                        <View className="mt-3 h-6 w-16 rounded-md" style={{backgroundColor: colors.surface.muted}} />
+                        <View className="mt-3 h-3 w-36 rounded-md" style={{backgroundColor: colors.surface.muted}} />
+                        <View className="mt-4 h-3 w-28 rounded-md" style={{backgroundColor: colors.surface.muted}} />
+                    </View>
+                ))}
+            </ScrollView>
+        </View>
+    );
+
+    if (screenState === 'loading') {
+        return renderLoadingSkeleton();
     }
 
     if (screenState === 'needs_location') {
@@ -200,25 +523,47 @@ const NearbyTabView = () => {
 
     if (screenState === 'empty') {
         return (
-            <StateView
-                kind="empty"
-                title="No nearby stops"
-                message="Try refreshing or search for a destination instead."
-                primaryAction={{
-                    label: 'Refresh',
-                    onPress: () => {
-                        trackEvent('nearby_refresh_tap');
-                        void loadNearbyStops();
-                    },
-                }}
-                secondaryAction={{
-                    label: 'Go to Search',
-                    onPress: () => {
-                        trackEvent('nearby_go_search_tap');
-                        navigation.navigate('SearchScreen');
-                    },
-                }}
-            />
+            <View className="flex-1" style={{backgroundColor: colors.surface.background}}>
+                {renderHeader()}
+                <ScrollView
+                    contentContainerStyle={{
+                        flexGrow: 1,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        paddingHorizontal: 24,
+                        paddingBottom: insets.bottom + 16,
+                    }}
+                    refreshControl={
+                        <RefreshControl
+                            refreshing={isRefreshing}
+                            onRefresh={() => {
+                                void loadNearbyStops({manualRefresh: true});
+                            }}
+                            tintColor={colors.primary}
+                        />
+                    }
+                >
+                    <Text className="text-lg font-bold" style={{color: colors.text.primary}}>
+                        No nearby stops
+                    </Text>
+                    <Text className="mt-2 text-sm text-center" style={{color: colors.text.secondary}}>
+                        Pull down to refresh, or search for a destination.
+                    </Text>
+                    <Pressable
+                        accessibilityRole="button"
+                        className="mt-4 min-h-[44px] rounded-xl px-4 items-center justify-center"
+                        onPress={() => navigation.navigate('SearchScreen')}
+                        style={({pressed}) => ({
+                            opacity: pressed ? 0.88 : 1,
+                            backgroundColor: colors.surface.muted,
+                        })}
+                    >
+                        <Text className="text-sm font-semibold" style={{color: colors.text.secondary}}>
+                            Go to Search
+                        </Text>
+                    </Pressable>
+                </ScrollView>
+            </View>
         );
     }
 
@@ -227,87 +572,7 @@ const NearbyTabView = () => {
             <View className="absolute -top-24 -right-12 h-64 w-64 rounded-full bg-amber-100 opacity-70" />
             <View className="absolute top-24 -left-16 h-56 w-56 rounded-full bg-emerald-100 opacity-50" />
 
-            <View className="px-4" style={{paddingTop: insets.top}}>
-                <View className="flex-row items-center justify-between">
-                    <View className="flex-1 pr-3">
-                        <Text className="text-3xl font-extrabold" style={{color: colors.text.primary}}>
-                            Nearby
-                        </Text>
-                        <Text className="mt-1 text-xs" style={{color: colors.text.tertiary}}>
-                            Updated: {formatTime(lastUpdated)} · {currentStop?.busStopRoadName ?? 'Current location'}
-                        </Text>
-                    </View>
-                    <View className="flex-row items-center space-x-2">
-                        <AppChip
-                            label="Search"
-                            accessibilityLabel="Open search tab"
-                            onPress={() => {
-                                trackEvent('nearby_search_tap');
-                                navigation.navigate('SearchScreen');
-                            }}
-                        />
-                        <AppChip
-                            label="Refresh"
-                            accessibilityLabel="Refresh nearby bus arrivals"
-                            onPress={() => {
-                                trackEvent('nearby_refresh_tap');
-                                void loadNearbyStops();
-                            }}
-                        />
-                    </View>
-                </View>
-
-                <View
-                    className="mt-4 flex-row rounded-full p-1"
-                    style={{backgroundColor: colors.surface.muted}}
-                >
-                    <View className="flex-1 pr-1">
-                        <AppChip
-                            label="All buses"
-                            selected={filterMode === 'all'}
-                            onPress={() => setFilterMode('all')}
-                        />
-                    </View>
-                    <View className="flex-1 pl-1">
-                        <AppChip
-                            label="Double deck"
-                            selected={filterMode === 'double'}
-                            onPress={() => setFilterMode('double')}
-                        />
-                    </View>
-                </View>
-
-                <AppCard variant="outlined" className="mt-4 px-4 py-3">
-                    <View className="flex-row items-center justify-between">
-                        <View className="flex-1 pr-3">
-                            <Text className="text-lg font-bold" style={{color: colors.text.primary}}>
-                                {currentStop?.busStopDescription ?? 'Nearby stops'}
-                            </Text>
-                            <Text className="mt-1 text-xs" style={{color: colors.text.tertiary}}>
-                                {currentStop?.busStopRoadName ?? 'Road'}
-                                {currentStop?.busStopCode ? ` · Stop Code ${currentStop.busStopCode}` : ''}
-                            </Text>
-                        </View>
-                        <Pressable
-                            accessibilityRole="button"
-                            accessibilityLabel="Change bus stop"
-                            className="min-h-[44px] rounded-full px-4 items-center justify-center"
-                            onPress={showStopPicker}
-                            style={({pressed}) => ({
-                                opacity: pressed ? 0.85 : 1,
-                                backgroundColor: colors.text.primary,
-                            })}
-                        >
-                            <Text className="text-sm font-semibold" style={{color: colors.text.onPrimary}}>
-                                Change stop
-                            </Text>
-                        </Pressable>
-                    </View>
-                    <Text className="mt-2 text-xs" style={{color: colors.text.tertiary}}>
-                        Swipe left or right to switch stops
-                    </Text>
-                </AppCard>
-            </View>
+            {renderHeader()}
 
             <View className="flex-1">
                 <TabView
@@ -317,21 +582,47 @@ const NearbyTabView = () => {
                         const busStopWithBusesInfo = busStops[routeIndex];
                         if (!busStopWithBusesInfo) {
                             return (
-                                <StateView
-                                    kind="empty"
-                                    title="No services at this stop"
-                                    message="Select another stop to view arrivals."
-                                />
+                                <ScrollView
+                                    refreshControl={
+                                        <RefreshControl
+                                            refreshing={isRefreshing}
+                                            onRefresh={() => {
+                                                void loadNearbyStops({manualRefresh: true});
+                                            }}
+                                            tintColor={colors.primary}
+                                        />
+                                    }
+                                    contentContainerStyle={{
+                                        paddingHorizontal: 24,
+                                        paddingTop: 24,
+                                    }}
+                                >
+                                    <Text className="text-sm" style={{color: colors.text.secondary}}>
+                                        Select another stop to view arrivals.
+                                    </Text>
+                                </ScrollView>
                             );
                         }
+
                         return (
                             <ScrollWithBusItems
                                 busStopWithBusesInfo={busStopWithBusesInfo}
-                                filterMode={filterMode}
+                                showDoubleDeckOnly={showDoubleDeckOnly}
+                                refreshing={isRefreshing}
+                                onRefresh={() => {
+                                    void loadNearbyStops({manualRefresh: true});
+                                }}
+                                contentPaddingBottom={insets.bottom + 20}
+                                favouriteServiceKeys={favouriteServiceKeys}
+                                onToggleFavourite={handleToggleFavourite}
+                                onNotify={handleNotify}
                             />
                         );
                     }}
-                    onIndexChange={setIndex}
+                    onIndexChange={(nextIndex) => {
+                        setIndex(nextIndex);
+                        trackEvent('nearby_stop_swipe', {index: nextIndex});
+                    }}
                     initialLayout={initialLayout}
                     renderTabBar={() => null}
                 />
